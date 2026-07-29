@@ -53,11 +53,14 @@ public:
   CopyHardwareWatchpointsFrom(NativeRegisterContextFreeBSD &source) override;
 
 private:
-  // FreeBSD's struct reg/fpreg are kept byte-compatible with the LLDB
-  // RegisterInfoPOSIX_loongarch64 GPR/FPR layouts, so register read/write is a
-  // plain copy into this buffer (GPR region then FPR region).  LSX/LASX are
-  // not populated here yet; they would use PT_GETREGSET.
-  std::array<uint8_t, sizeof(reg) + sizeof(fpreg)> m_reg_data;
+  // FreeBSD's struct reg/fpreg/lsxreg/lasxreg are kept byte-compatible with
+  // the LLDB RegisterInfoPOSIX_loongarch64 GPR/FPR/LSX/LASX layouts, so
+  // register read/write is a plain copy into this buffer (GPR, FPR, LSX, then
+  // LASX regions).  GPR/FPR use PT_GET/SET{REGS,FPREGS}; LSX/LASX use
+  // PT_GET/SETREGSET (NT_LOONGARCH_LSX/LASX).
+  std::array<uint8_t, sizeof(reg) + sizeof(fpreg) + sizeof(lsxreg) +
+                         sizeof(lasxreg)>
+      m_reg_data;
   dbreg m_dbreg;
   bool m_read_dbreg;
 

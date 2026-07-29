@@ -23,16 +23,19 @@
 #include <sys/param.h>
 #include <sys/ptrace.h>
 #include <sys/types.h>
+#include <sys/uio.h>
+#include <machine/elf.h>
+#include <machine/reg.h>
 // clang-format on
 
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_freebsd;
 
-// FreeBSD's struct reg/fpreg are kept byte-compatible with LLDB's
-// RegisterInfoPOSIX_loongarch64 GPR/FPR layouts (see <machine/reg.h>), so
-// register values are copied directly between the ptrace buffers and m_reg_data
-// without per-field translation.
+// FreeBSD's struct reg/fpreg/lsxreg/lasxreg are kept byte-compatible with
+// LLDB's RegisterInfoPOSIX_loongarch64 GPR/FPR/LSX/LASX layouts (see
+// <machine/reg.h>), so register values are copied directly between the ptrace
+// buffers and m_reg_data without per-field translation.
 
 NativeRegisterContextFreeBSD *
 NativeRegisterContextFreeBSD::CreateHostNativeRegisterContextFreeBSD(
@@ -70,14 +73,32 @@ uint32_t NativeRegisterContextFreeBSD_loongarch::GetUserRegisterCount() const {
   return count;
 }
 
+// Offsets of each region within m_reg_data, matching the LLDB register-info
+// layout (GPR, FPR, LSX, LASX in that order).
+static constexpr size_t kGPROffset = 0;
+static constexpr size_t kFPROffset = sizeof(reg);
+static constexpr size_t kLSXOffset = sizeof(reg) + sizeof(fpreg);
+static constexpr size_t kLASXOffset =
+    sizeof(reg) + sizeof(fpreg) + sizeof(lsxreg);
+
 Status NativeRegisterContextFreeBSD_loongarch::ReadRegisterSet(uint32_t set) {
   switch (set) {
   case RegisterInfoPOSIX_loongarch64::GPRegSet:
     return NativeProcessFreeBSD::PtraceWrapper(PT_GETREGS, m_thread.GetID(),
-                                               m_reg_data.data());
+                                               m_reg_data.data() + kGPROffset);
   case RegisterInfoPOSIX_loongarch64::FPRegSet:
     return NativeProcessFreeBSD::PtraceWrapper(
-        PT_GETFPREGS, m_thread.GetID(), m_reg_data.data() + sizeof(reg));
+        PT_GETFPREGS, m_thread.GetID(), m_reg_data.data() + kFPROffset);
+  case RegisterInfoPOSIX_loongarch64::LSXRegSet: {
+    struct iovec iov = {m_reg_data.data() + kLSXOffset, sizeof(lsxreg)};
+    return NativeProcessFreeBSD::PtraceWrapper(PT_GETREGSET, m_thread.GetID(),
+                                               &iov, NT_LOONGARCH_LSX);
+  }
+  case RegisterInfoPOSIX_loongarch64::LASXRegSet: {
+    struct iovec iov = {m_reg_data.data() + kLASXOffset, sizeof(lasxreg)};
+    return NativeProcessFreeBSD::PtraceWrapper(PT_GETREGSET, m_thread.GetID(),
+                                               &iov, NT_LOONGARCH_LASX);
+  }
   }
   llvm_unreachable("NativeRegisterContextFreeBSD_loongarch::ReadRegisterSet");
 }
@@ -86,10 +107,20 @@ Status NativeRegisterContextFreeBSD_loongarch::WriteRegisterSet(uint32_t set) {
   switch (set) {
   case RegisterInfoPOSIX_loongarch64::GPRegSet:
     return NativeProcessFreeBSD::PtraceWrapper(PT_SETREGS, m_thread.GetID(),
-                                               m_reg_data.data());
+                                               m_reg_data.data() + kGPROffset);
   case RegisterInfoPOSIX_loongarch64::FPRegSet:
     return NativeProcessFreeBSD::PtraceWrapper(
-        PT_SETFPREGS, m_thread.GetID(), m_reg_data.data() + sizeof(reg));
+        PT_SETFPREGS, m_thread.GetID(), m_reg_data.data() + kFPROffset);
+  case RegisterInfoPOSIX_loongarch64::LSXRegSet: {
+    struct iovec iov = {m_reg_data.data() + kLSXOffset, sizeof(lsxreg)};
+    return NativeProcessFreeBSD::PtraceWrapper(PT_SETREGSET, m_thread.GetID(),
+                                               &iov, NT_LOONGARCH_LSX);
+  }
+  case RegisterInfoPOSIX_loongarch64::LASXRegSet: {
+    struct iovec iov = {m_reg_data.data() + kLASXOffset, sizeof(lasxreg)};
+    return NativeProcessFreeBSD::PtraceWrapper(PT_SETREGSET, m_thread.GetID(),
+                                               &iov, NT_LOONGARCH_LASX);
+  }
   }
   llvm_unreachable("NativeRegisterContextFreeBSD_loongarch::WriteRegisterSet");
 }
@@ -109,11 +140,6 @@ Status NativeRegisterContextFreeBSD_loongarch::ReadRegister(
         reg_info && reg_info->name ? reg_info->name : "<unknown register>");
 
   const uint32_t set = GetRegisterInfo().GetRegisterSetFromRegisterIndex(reg);
-  if (set != RegisterInfoPOSIX_loongarch64::GPRegSet &&
-      set != RegisterInfoPOSIX_loongarch64::FPRegSet)
-    return Status::FromErrorString(
-        "LSX/LASX registers are not supported on FreeBSD yet");
-
   error = ReadRegisterSet(set);
   if (error.Fail())
     return error;
@@ -139,11 +165,6 @@ Status NativeRegisterContextFreeBSD_loongarch::WriteRegister(
         reg_info && reg_info->name ? reg_info->name : "<unknown register>");
 
   const uint32_t set = GetRegisterInfo().GetRegisterSetFromRegisterIndex(reg);
-  if (set != RegisterInfoPOSIX_loongarch64::GPRegSet &&
-      set != RegisterInfoPOSIX_loongarch64::FPRegSet)
-    return Status::FromErrorString(
-        "LSX/LASX registers are not supported on FreeBSD yet");
-
   error = ReadRegisterSet(set);
   if (error.Fail())
     return error;
@@ -159,13 +180,15 @@ Status NativeRegisterContextFreeBSD_loongarch::ReadAllRegisterValues(
     lldb::WritableDataBufferSP &data_sp) {
   Status error;
 
-  error = ReadRegisterSet(RegisterInfoPOSIX_loongarch64::GPRegSet);
-  if (error.Fail())
-    return error;
-
-  error = ReadRegisterSet(RegisterInfoPOSIX_loongarch64::FPRegSet);
-  if (error.Fail())
-    return error;
+  static const uint32_t kSets[] = {RegisterInfoPOSIX_loongarch64::GPRegSet,
+                                   RegisterInfoPOSIX_loongarch64::FPRegSet,
+                                   RegisterInfoPOSIX_loongarch64::LSXRegSet,
+                                   RegisterInfoPOSIX_loongarch64::LASXRegSet};
+  for (uint32_t set : kSets) {
+    error = ReadRegisterSet(set);
+    if (error.Fail())
+      return error;
+  }
 
   data_sp.reset(new DataBufferHeap(m_reg_data.size(), 0));
   ::memcpy(data_sp->GetBytes(), m_reg_data.data(), m_reg_data.size());
@@ -202,11 +225,17 @@ Status NativeRegisterContextFreeBSD_loongarch::WriteAllRegisterValues(
   }
   ::memcpy(m_reg_data.data(), src, m_reg_data.size());
 
-  error = WriteRegisterSet(RegisterInfoPOSIX_loongarch64::GPRegSet);
-  if (error.Fail())
-    return error;
+  static const uint32_t kSets[] = {RegisterInfoPOSIX_loongarch64::GPRegSet,
+                                   RegisterInfoPOSIX_loongarch64::FPRegSet,
+                                   RegisterInfoPOSIX_loongarch64::LSXRegSet,
+                                   RegisterInfoPOSIX_loongarch64::LASXRegSet};
+  for (uint32_t set : kSets) {
+    error = WriteRegisterSet(set);
+    if (error.Fail())
+      return error;
+  }
 
-  return WriteRegisterSet(RegisterInfoPOSIX_loongarch64::FPRegSet);
+  return error;
 }
 
 llvm::Error NativeRegisterContextFreeBSD_loongarch::CopyHardwareWatchpointsFrom(
