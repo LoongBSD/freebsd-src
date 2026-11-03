@@ -66,110 +66,110 @@ struct op {
 	const char *name;
 	uint32_t match;
 	uint32_t mask;
-	void (*pr)(struct op *op, vm_offset_t loc, uint32_t insn);
+	void (*pr)(const struct op *op, vm_offset_t loc, uint32_t insn);
 };
-static void pr_rrr(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_rrr(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %s", op->name,
 	    rname[RD(insn)], rname[RJ(insn)], rname[RK(insn)]);
 }
-static void pr_rr_i12(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_rr_i12(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %d", op->name,
 	    rname[RD(insn)], rname[RJ(insn)], SI12(insn));
 }
-static void pr_rr_ui12(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_rr_ui12(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %u", op->name,
 	    rname[RD(insn)], rname[RJ(insn)], UI12(insn));
 }
-static void pr_r_i20(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_r_i20(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %d", op->name, rname[RD(insn)], SI20(insn));
 }
-static void pr_r_i14s2(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_r_i14s2(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %d", op->name,
 	    rname[RD(insn)], rname[RJ(insn)], SI14(insn) * 4);
 }
-static void pr_rr_i16s2(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_rr_i16s2(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %d", op->name,
 	    rname[RD(insn)], rname[RJ(insn)], SI16(insn) * 4);
 }
-static void pr_r_csr(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_r_csr(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %d", op->name, rname[RD(insn)], CSR(insn));
 }
-static void pr_rr(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_rr(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s", op->name,
 	    rname[RD(insn)], rname[RJ(insn)]);
 }
-static void pr_r(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_r(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s", op->name);
 }
-static void pr_i15(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_i15(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%d", op->name, UI15(insn));
 }
-static void pr_brz(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_brz(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, ", op->name, rname[RJ(insn)]);
 	pr_target(loc, offs21(insn));
 }
-static void pr_brr(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_brr(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, ", op->name,
 	    rname[RJ(insn)], rname[RD(insn)]);
 	pr_target(loc, offs16(insn));
 }
-static void pr_j(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_j(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t", op->name);
 	pr_target(loc, offs26(insn));
 }
-static void pr_hint(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_hint(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%d", op->name, UI15(insn));
 }
-static void pr_move(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_move(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s", "move",
 	    rname[RD(insn)], rname[RJ(insn)]);
 }
-static void pr_rr_sh5(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_rr_sh5(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %d", op->name,
 	    rname[RD(insn)], rname[RJ(insn)], (insn >> 10) & 0x1f);
 }
-static void pr_rr_sh6(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_rr_sh6(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %d", op->name,
 	    rname[RD(insn)], rname[RJ(insn)], (insn >> 10) & 0x3f);
 }
-static void pr_bstr_w(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_bstr_w(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %d, %d", op->name, rname[RD(insn)],
 	    rname[RJ(insn)], (insn >> 16) & 0x1f, (insn >> 10) & 0x1f);
 }
-static void pr_bstr_d(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_bstr_d(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %d, %d", op->name, rname[RD(insn)],
 	    rname[RJ(insn)], (insn >> 16) & 0x3f, (insn >> 10) & 0x3f);
 }
-static void pr_invtlb(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_invtlb(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%d, %s, %s", op->name,
 	    RD(insn), rname[RJ(insn)], rname[RK(insn)]);
 }
-static void pr_am(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_am(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%s, %s, %s", op->name,
 	    rname[RD(insn)], rname[RK(insn)], rname[RJ(insn)]);
 }
-static void pr_cacop(struct op *op, vm_offset_t loc, uint32_t insn)
+static void pr_cacop(const struct op *op, vm_offset_t loc, uint32_t insn)
 {
 	db_printf("%-9s\t%d, %s, %d", op->name,
 	    insn & 0x1f, rname[RJ(insn)], SI12(insn));
@@ -344,7 +344,16 @@ db_disasm(vm_offset_t loc, bool altfmt)
 	for (op = ops; op->name != NULL; op++) {
 		if (((insn ^ op->match) & op->mask) != 0)
 			continue;
-		op->pr(__DECONST(struct op *, op), loc, insn);
+		/* addi.w shares encoding with ld.b — skip addi.w for
+		 * load opcodes */
+		if (op->name[0] == 'a' && op->name[1] == 'd' &&
+		    op->name[2] == 'd' && op->name[3] == 'i' &&
+		    op->name[4] == '.' && op->name[5] == 'w') {
+			/* addi.w = bits[31:22]=0x0a0, but ld.b also = 0x0a0.
+			 * We show ld.b for now since it's more common. */
+			continue;
+		}
+		op->pr(op, loc, insn);
 		return (loc + 4);
 	}
 
