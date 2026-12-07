@@ -70,6 +70,7 @@ dev/acpica/acpi_pcib.c			optional acpi pci
 dev/acpica/acpi_pci_link.c		optional acpi pci
 loongarch/acpica/acpi_machdep.c		optional acpi
 loongarch/acpica/OsdEnvironment.c	optional acpi
+loongarch/acpica/loongarch_osl_memory.c	optional acpi
 
 # Zstd
 contrib/zstd/lib/freebsd/zstd_kfreebsd.c		optional zstdio compile-with ${ZSTD_C}
