@@ -13,7 +13,8 @@ SUBDIR.${MK_ZFS}+= \
 	zhack \
 	zfsd
 
-.if ${MACHINE_ARCH} == "amd64" || ${MACHINE_ARCH} == "i386"
+.if ${MACHINE_ARCH} == "amd64" || ${MACHINE_ARCH} == "i386" || \
+    ${MACHINE_ARCH} == "loongarch64"
 _dtrace=	dtrace
 _dwatch=	dwatch
 _lockstat=	lockstat
