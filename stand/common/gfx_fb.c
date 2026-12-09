@@ -85,6 +85,7 @@
 #include <sys/param.h>
 #include <assert.h>
 #include <stand.h>
+#include <strings.h>
 #include <teken.h>
 #include <gfx_fb.h>
 #include <sys/font.h>
@@ -164,10 +165,10 @@ static const int vga_to_cons_colors[NCOLORS] = {
 };
 
 /*
- * It is reported very slow console draw in some systems.
- * in order to exclude buggy gop->Blt(), we want option
- * to use direct draw to framebuffer and avoid gop->Blt.
- * Can be toggled with "gop" command.
+ * It is reported very slow console draw in some systems.  In order to
+ * exclude buggy gop->Blt(), we want option to use direct draw to
+ * framebuffer and avoid gop->Blt.  Can be toggled with "gop" command or
+ * the ignore_gop_blt loader.conf option (see the env hook below).
  */
 bool ignore_gop_blt = false;
 
@@ -184,6 +185,27 @@ static int font_set(struct env_var *, int, const void *);
 static void * allocate_glyphbuffer(uint32_t, uint32_t);
 static void gfx_fb_cursor_draw(teken_gfx_t *, const teken_pos_t *, bool);
 
+/* Keep the loader.conf option and "gop blt" command on the same switch. */
+static int
+ignore_gop_blt_set(struct env_var *ev, int flags, const void *value)
+{
+	const char *v = value;
+
+	if (v == NULL)
+		return (CMD_ERROR);
+	if (strcasecmp(v, "YES") == 0 || strcasecmp(v, "TRUE") == 0 ||
+	    strcasecmp(v, "ON") == 0 || strcmp(v, "1") == 0)
+		ignore_gop_blt = true;
+	else if (strcasecmp(v, "NO") == 0 || strcasecmp(v, "FALSE") == 0 ||
+	    strcasecmp(v, "OFF") == 0 || strcmp(v, "0") == 0)
+		ignore_gop_blt = false;
+	else
+		return (CMD_ERROR);
+
+	env_setenv(ev->ev_name, flags | EV_NOHOOK, value, NULL, NULL);
+	return (CMD_OK);
+}
+
 /*
  * Initialize gfx framework.
  */
@@ -195,12 +217,24 @@ gfx_framework_init(void)
 	 */
 	(void) insert_font(NULL, FONT_BUILTIN);
 	gfx_interp_ref();	/* Draw in the gfx interpreter for this thing */
+
+	/* Install before loader.conf is parsed; only once so a runtime setting
+	 * made at the loader prompt is not reset to the default. */
+	if (env_getenv("ignore_gop_blt") == NULL)
+		env_setenv("ignore_gop_blt", EV_VOLATILE, "NO",
+		    ignore_gop_blt_set, env_nounset);
 }
 
 static uint8_t *
 gfx_get_fb_address(void)
 {
-	return (ptov((uint32_t)gfx_state.tg_fb.fb_addr));
+	/*
+	 * fb_addr is a 64-bit physical address; casting to uint32_t truncates
+	 * framebuffers mapped above 4 GiB (e.g. LS7A on Loongson 3A6000).
+	 * uintptr_t keeps the full width on 64-bit hosts and the original
+	 * truncation on 32-bit hosts.
+	 */
+	return (ptov((uintptr_t)gfx_state.tg_fb.fb_addr));
 }
 
 /*
