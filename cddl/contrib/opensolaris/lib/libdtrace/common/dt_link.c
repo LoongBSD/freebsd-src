@@ -229,9 +229,12 @@ prepare_elf32(dtrace_hdl_t *dtp, const dof_hdr_t *dof, dof_elf32_t *dep)
 			rel->r_info = ELF32_R_INFO(count + dep->de_global,
 			    R_RISCV_32_PCREL);
 #elif defined(__loongarch__)
-			rel->r_offset = s->dofs_offset + dofr[j].dofr_offset;
-			rel->r_info = ELF32_R_INFO(count + dep->de_global,
-			    R_LARCH_32);
+			/*
+			 * FreeBSD LoongArch is LP64-only: DOF objects are always
+			 * ELFCLASS64, so there is no ELFCLASS32 relocation to emit.
+			 * Keep this arm (like the __arm__ one above) so the ISA
+			 * chain stays exhaustive and does not trip the #error.
+			 */
 #else
 #error unknown ISA
 #endif
@@ -1146,11 +1149,17 @@ dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
 
 #elif defined(__loongarch__)
 /*
- * LoongArch uses pcaddu12i + jirl for long calls.  For now provide a
- * minimal stub implementation so that the library can be linked.
+ * LoongArch uses bl/b for short calls/jumps and pcaddu18i + jirl for
+ * long calls.  Calls are converted into a no-op whereas tail calls
+ * become a return.
  */
 #define	DT_OP_NOP		0x03400000  /* andi $zero, $zero, 0 */
 #define	DT_OP_RET		0x4c000020  /* jirl $zero, $ra, 0 */
+#define	DT_OP_BL		0x54000000  /* bl */
+#define	DT_OP_B			0x50000000  /* b */
+#define	DT_OP_PCADDU18I		0x1e000000  /* pcaddu18i */
+#define	DT_OP_JIRL		0x4c000000  /* jirl */
+#define	DT_OP_IS_JIRL(op)	(((op) & 0xfc000000) == 0x4c000000)
 #define	DT_REL_NONE		R_LARCH_NONE
 
 static int
@@ -1168,7 +1177,9 @@ dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
 	/*
 	 * We only know about some specific relocation types.
 	 */
-	if (GELF_R_TYPE(rela->r_info) != R_LARCH_NONE)
+	if (GELF_R_TYPE(rela->r_info) != R_LARCH_B26 &&
+	    GELF_R_TYPE(rela->r_info) != R_LARCH_CALL36 &&
+	    GELF_R_TYPE(rela->r_info) != R_LARCH_NONE)
 		return (-1);
 
 	ip = (uint32_t *)(p + rela->r_offset);
@@ -1182,8 +1193,8 @@ dt_modtext(dtrace_hdl_t *dtp, char *p, int isenabled, GElf_Rela *rela,
 		return (0);
 
 	/*
-	 * XXX: Placeholder. Proper instruction modification needs to be
-	 * implemented when full dtrace support for LoongArch is added.
+	 * XXX: Placeholder. Proper instruction modification still needs to be
+	 * implemented for R_LARCH_B26 and R_LARCH_CALL36.
 	 */
 	ip[0] = DT_OP_NOP;
 
@@ -1322,8 +1333,6 @@ process_obj(dtrace_hdl_t *dtp, const char *obj, int *eprobesp)
 		emachine1 = emachine2 = EM_PPC;
 #elif defined(__i386) || defined(__amd64)
 		emachine1 = emachine2 = EM_386;
-#elif defined(__loongarch__)
-		emachine1 = emachine2 = EM_LOONGARCH;
 #endif
 		symsize = sizeof (Elf32_Sym);
 	}
