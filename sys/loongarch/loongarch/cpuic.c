@@ -15,6 +15,9 @@
  */
 
 #include <sys/cdefs.h>
+
+#include "opt_platform.h"
+
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/bus.h>
@@ -34,9 +37,11 @@
 #include <machine/loongarchreg.h>
 #include <machine/machdep.h>	/* loongarch_efi_acpi_rsdp() */
 
+#ifdef FDT
 #include <dev/ofw/openfirm.h>
 #include <dev/ofw/ofw_bus.h>
 #include <dev/ofw/ofw_bus_subr.h>
+#endif
 
 #include "pic_if.h"
 #include "intc.h"
@@ -60,7 +65,7 @@ static struct cpuic_softc *cpuic_sc;	/* for the CPU-local intr helpers */
  * Sentinel xref used when the cpuic is directly instantiated (ACPI, no FDT
  * node) -- it is the root PIC and is reached via cpuic_setup_cpu_intr().
  */
-#define	CPUIC_INTR_XREF		((phandle_t)1)
+#define	CPUIC_INTR_XREF		((intptr_t)1)
 
 static int	cpuic_intr(void *arg);
 
@@ -81,6 +86,7 @@ cpuic_probe(device_t dev)
 	 *    "cpuic", the name nexus_add_child() gives it.
 	 */
 
+#ifdef FDT
 	if (ofw_bus_get_node(dev) != -1) {
 		/*
 		 * ACPI is the preferred path: ignore the FDT node when ACPI is
@@ -94,7 +100,9 @@ cpuic_probe(device_t dev)
 		if (!ofw_bus_is_compatible(dev,
 		    "loongson,cpu-interrupt-controller"))
 			return (ENXIO);
-	} else {
+	} else
+#endif
+	{
 		if (strcmp(device_get_name(dev), "cpuic") != 0)
 			return (ENXIO);
 	}
@@ -110,10 +118,13 @@ cpuic_attach(device_t dev)
 	struct cpuic_softc *sc;
 	struct intr_pic *pic;
 	const char *name;
-	phandle_t node, xref;
+#ifdef FDT
+	phandle_t node;
+#endif
+	intptr_t xref;
 	u_int flags;
 	uint32_t ecfg;
-	int i, error;
+	int i, error, registered;
 
 	/*
 	 * Single instance: the FDT and direct/nexus paths must not both
@@ -138,10 +149,15 @@ cpuic_attach(device_t dev)
 	 * cpuic_setup_cpu_intr(), not via the OFW
 	 * interrupt-parent/xref lookup, so the sentinel is fine.
 	 */
+#ifdef FDT
 	node = ofw_bus_get_node(dev);
 	xref = (node > 0) ? OF_xref_from_node(node) : CPUIC_INTR_XREF;
+#else
+	xref = CPUIC_INTR_XREF;
+#endif
 
 	isrcs = sc->isrcs;
+	registered = 0;
 	for (i = 0; i < INTC_NIRQS; i++) {
 		isrcs[i].irq = i;
 		flags = 0;
@@ -158,18 +174,31 @@ cpuic_attach(device_t dev)
 		    "%s,%u", name, i);
 		if (error != 0) {
 			device_printf(dev, "Can't register interrupt %d\n", i);
-			return (error);
+			goto fail;
 		}
+		registered++;
 	}
 
 	cpuic_sc = sc;
 
 	pic = intr_pic_register(sc->dev, xref);
-	if (pic == NULL)
-		return (ENXIO);
+	if (pic == NULL) {
+		error = ENXIO;
+		goto fail;
+	}
 
-	return (intr_pic_claim_root(sc->dev, xref, cpuic_intr, sc,
-	    INTR_ROOT_IRQ));
+	error = intr_pic_claim_root(sc->dev, xref, cpuic_intr, sc,
+	    INTR_ROOT_IRQ);
+	if (error != 0)
+		goto fail;
+
+	return (0);
+
+fail:
+	while (registered > 0)
+		intr_isrc_deregister(&isrcs[--registered].isrc);
+	cpuic_sc = NULL;
+	return (error);
 }
 
 static void
@@ -206,6 +235,7 @@ static int
 cpuic_map_intr(device_t dev, struct intr_map_data *data,
     struct intr_irqsrc **isrcp)
 {
+#ifdef FDT
 	struct intr_map_data_fdt *daf;
 	struct cpuic_softc *sc;
 
@@ -221,6 +251,9 @@ cpuic_map_intr(device_t dev, struct intr_map_data *data,
 	*isrcp = &sc->isrcs[daf->cells[0]].isrc;
 
 	return (0);
+#else
+	return (ENOTSUP);
+#endif
 }
 
 static int
@@ -416,8 +449,10 @@ static device_method_t cpuic_methods[] = {
 
 DEFINE_CLASS_0(cpuic, cpuic_driver, cpuic_methods,
     sizeof(struct cpuic_softc));
+#ifdef FDT
 EARLY_DRIVER_MODULE(cpuic, ofwbus, cpuic_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_FIRST);
+#endif
 /*
  * Also register on nexus so the cpuic can be directly instantiated on ACPI
  * systems (no FDT/ofwbus node).  The ACPI guard in nexus_attach() ensures no

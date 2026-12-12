@@ -37,6 +37,7 @@ struct loongarch_bootparams {
 };
 
 void initloongarch(struct loongarch_bootparams *);
+/* FDT only; no-op path is compiled out without FDT. */
 void ged_init(void);
 
 /* Early serial output via the DMW0 UART window; safe before cninit() and

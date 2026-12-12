@@ -647,8 +647,10 @@ cache_setup(void)
 }
 
 /*
- * Fake up a boot descriptor table.
+ * Fake up a boot descriptor table from the DTB when the loader did not
+ * provide metadata.  Only meaningful with FDT support compiled in.
  */
+#ifdef FDT
 static void
 fake_preload_metadata(struct loongarch_bootparams *bp)
 {
@@ -723,8 +725,7 @@ fake_preload_metadata(struct loongarch_bootparams *bp)
 		    bp->kern_phys, bp->kern_phys + (lastaddr - KERNBASE));
 }
 
-/* Support for FDT configurations only. */
-CTASSERT(FDT);
+#endif /* FDT */
 
 #ifdef FDT
 static void
@@ -864,7 +865,11 @@ initloongarch(struct loongarch_bootparams *bp)
 	if (bp->modulep != 0) {
 		preload_metadata = (caddr_t)bp->modulep;
 	} else {
+#ifdef FDT
 		fake_preload_metadata(bp);
+#else
+		panic("No boot metadata and no FDT support");
+#endif
 	}
 	lastaddr = parse_metadata();
 

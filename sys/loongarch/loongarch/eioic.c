@@ -17,6 +17,9 @@
  */
 
 #include <sys/cdefs.h>
+
+#include "opt_platform.h"
+
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/bus.h>
@@ -36,9 +39,11 @@
 #include <machine/loongarchreg.h>
 #include <machine/machdep.h>	/* loongarch_efi_acpi_rsdp() */
 
+#ifdef FDT
 #include <dev/ofw/openfirm.h>
 #include <dev/ofw/ofw_bus.h>
 #include <dev/ofw/ofw_bus_subr.h>
+#endif
 
 #include "pic_if.h"
 #include "eioic.h"
@@ -51,7 +56,7 @@
  * Sentinel xref used when eioic is directly instantiated (ACPI, no FDT
  * node).
  */
-#define	EIOIC_INTR_XREF		((phandle_t)2)
+#define	EIOIC_INTR_XREF		((intptr_t)2)
 
 /* ANY_Send: data[63:32], wait[31], byte inhibit[30:27], CPU[25:16]. */
 #define	EIOIC_ANY_SEND		0x1158
@@ -340,13 +345,16 @@ eioic_probe(device_t dev)
 	 * fallback) -- otherwise ofwbus duplicates the nexus (ACPI) instance.
 	 * nexus/ACPI direct child (no OFW node): match by name "eioic".
 	 */
+#ifdef FDT
 	if (ofw_bus_get_node(dev) != -1) {
 		if (loongarch_efi_acpi_rsdp() != 0)
 			return (ENXIO);
 		if (!ofw_bus_is_compatible(dev, "loongson,ls2k2000-eiointc") &&
 		    !ofw_bus_is_compatible(dev, "loongson,eiointc"))
 			return (ENXIO);
-	} else {
+	} else
+#endif
+	{
 		if (strcmp(device_get_name(dev), "eioic") != 0)
 			return (ENXIO);
 	}
@@ -361,8 +369,12 @@ eioic_attach(device_t dev)
 	struct eioic_softc *sc;
 	struct eioic_irqsrc *isrcs;
 	const char *name;
-	phandle_t node, xref;
-	int irq, error;
+#ifdef FDT
+	phandle_t node;
+#endif
+	intptr_t xref;
+	int irq, error, registered;
+	bool dev_set, mtx_ok;
 
 	/*
 	 * Single instance: the FDT and direct/nexus paths must not both
@@ -371,10 +383,12 @@ eioic_attach(device_t dev)
 	if (eioic_dev != NULL)
 		return (ENXIO);
 	eioic_dev = dev;
+	dev_set = true;
 
 	sc = device_get_softc(dev);
 	sc->dev = dev;
 	mtx_init(&sc->mtx, "eiointc", NULL, MTX_SPIN);
+	mtx_ok = true;
 
 	sc->vec_count = VEC_COUNT;
 
@@ -385,6 +399,7 @@ eioic_attach(device_t dev)
 		sc->enabled[irq] = UINT32_MAX;
 
 	isrcs = sc->isrcs;
+	registered = 0;
 	name = device_get_nameunit(dev);
 	for (irq = 0; irq < EIOINTC_MAX_IRQS; irq++) {
 		isrcs[irq].vec = irq;
@@ -392,18 +407,23 @@ eioic_attach(device_t dev)
 		    "%s,%u", name, irq);
 		if (error != 0) {
 			device_printf(dev, "Cannot register isrc %d\n", irq);
-			goto cleanup_isrcs;
+			goto fail;
 		}
+		registered++;
 	}
 
 	/* FDT devices carry an OFW node (use its xref); a directly-instantiated
 	 * nexus child has none, so use a fixed sentinel xref. */
+#ifdef FDT
 	node = ofw_bus_get_node(dev);
 	xref = (node > 0) ? OF_xref_from_node(node) : EIOIC_INTR_XREF;
+#else
+	xref = EIOIC_INTR_XREF;
+#endif
 	if (intr_pic_register(dev, xref) == NULL) {
 		device_printf(dev, "Cannot register PIC\n");
 		error = ENXIO;
-		goto cleanup_isrcs;
+		goto fail;
 	}
 
 	/*
@@ -419,16 +439,22 @@ eioic_attach(device_t dev)
 	if (error) {
 		device_printf(dev, "could not setup irq handler: %d\n",
 		    error);
-		goto cleanup_isrcs;
+		goto fail;
 	}
 
+#ifdef FDT
 	OF_device_register_xref(xref, dev);
+#endif
 
 	return (0);
 
-cleanup_isrcs:
-	for (irq = 0; irq < EIOINTC_MAX_IRQS; irq++)
-		intr_isrc_deregister(&sc->isrcs[irq].isrc);
+fail:
+	while (registered > 0)
+		intr_isrc_deregister(&sc->isrcs[--registered].isrc);
+	if (dev_set)
+		eioic_dev = NULL;
+	if (mtx_ok)
+		mtx_destroy(&sc->mtx);
 	return (error);
 }
 
@@ -452,6 +478,7 @@ static int
 eioic_map_intr(device_t dev, struct intr_map_data *data,
     struct intr_irqsrc **isrcp)
 {
+#ifdef FDT
 	struct intr_map_data_fdt *daf;
 	struct eioic_softc *sc;
 	u_int vec;
@@ -471,6 +498,9 @@ eioic_map_intr(device_t dev, struct intr_map_data *data,
 
 	*isrcp = &sc->isrcs[vec].isrc;
 	return (0);
+#else
+	return (ENOTSUP);
+#endif
 }
 
 static int
@@ -541,8 +571,10 @@ static driver_t	eioic_driver = {
 	sizeof(struct eioic_softc),
 };
 
+#ifdef FDT
 EARLY_DRIVER_MODULE(eioic, simplebus, eioic_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);
+#endif
 /* Also register on nexus for direct instantiation on ACPI systems. */
 EARLY_DRIVER_MODULE(eioic, nexus, eioic_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);

@@ -46,6 +46,7 @@
 #include <machine/cpu.h>
 #include <machine/cpufunc.h>
 #include <machine/machdep.h>
+#include "opt_platform.h"
 #include "opt_acpi.h"
 #ifdef DEV_ACPI
 #include <contrib/dev/acpica/include/acpi.h>
@@ -56,11 +57,14 @@ extern UINT8 AcpiGbl_SleepTypeA;
 #include <machine/frame.h>
 #include <machine/vmparam.h>
 
+#ifdef FDT
 #include <dev/ofw/ofw_bus_subr.h>
 #include <dev/ofw/openfirm.h>
+#endif
 
 #define	TP_OFFSET	16	/* sizeof(struct tcb) */
 
+#ifdef FDT
 /* GED (Generic Event Device) registers */
 #define	GED_REG_SLEEP_CTL	0x00
 #define	GED_REG_RESET		0x02
@@ -122,6 +126,7 @@ ged_write_1(vm_offset_t offset, uint8_t val)
 	*(volatile uint8_t *)PHYS_TO_DMAP(ged_paddr + offset) = val;
 	__compiler_membar();
 }
+#endif /* FDT */
 
 void
 cpu_reset(void)
@@ -151,11 +156,13 @@ cpu_reset(void)
 	}
 #endif
 
+#ifdef FDT
 	/* Try GED reset (FDT / QEMU). */
 	if (ged_paddr != 0) {
 		ged_write_1(GED_REG_RESET, GED_RESET_VALUE);
 		DELAY(1000000);
 	}
+#endif
 
 	/* Fallback: spin forever */
 	while (1)
@@ -167,12 +174,14 @@ cpu_halt(void)
 {
 	intr_disable();
 
+#ifdef FDT
 	/* Try GED poweroff (S5 sleep) */
 	if (ged_paddr != 0) {
 		ged_write_1(GED_REG_SLEEP_CTL,
 		    GED_SLP_EN | (GED_SLP_TYP_S5 << GED_SLP_TYP_POS));
 		DELAY(1000000);
 	}
+#endif
 
 	for (;;)
 		__asm __volatile("idle 0");

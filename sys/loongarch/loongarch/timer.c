@@ -25,8 +25,6 @@
 #include <machine/intr.h>
 #include <machine/md_var.h>
 
-#include <dev/ofw/openfirm.h>
-
 struct loongarch_timer_softc {
 	void			*ih;
 	uint32_t		clkfreq;
