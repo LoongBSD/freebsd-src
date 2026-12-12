@@ -27,6 +27,9 @@
  */
 
 #include <sys/cdefs.h>
+
+#include "opt_platform.h"
+
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/bus.h>
@@ -41,9 +44,11 @@
 #include <machine/bus.h>
 #include <machine/intr.h>
 
+#ifdef FDT
 #include <dev/ofw/openfirm.h>
 #include <dev/ofw/ofw_bus.h>
 #include <dev/ofw/ofw_bus_subr.h>
+#endif
 
 #include <machine/machdep.h>
 
@@ -241,12 +246,15 @@ pch_pic_probe(device_t dev)
 	 * otherwise ofwbus duplicates the nexus (ACPI) instance.  nexus/ACPI
 	 * direct child (no OFW node): match by name "pch_pic".
 	 */
+#ifdef FDT
 	if (ofw_bus_get_node(dev) != -1) {
 		if (loongarch_efi_acpi_rsdp() != 0)
 			return (ENXIO);
 		if (!ofw_bus_is_compatible(dev, "loongson,pch-pic-1.0"))
 			return (ENXIO);
-	} else {
+	} else
+#endif
+	{
 		if (strcmp(device_get_name(dev), "pch_pic") != 0)
 			return (ENXIO);
 	}
@@ -259,23 +267,31 @@ static int
 pch_pic_attach(device_t dev)
 {
 	struct pch_pic_softc *sc;
+#ifdef FDT
 	phandle_t node;
 	pcell_t vec_base;
+#endif
 	intptr_t xref;
-	int i, error;
+	bool dev_set, mtx_ok;
+	int i, error, registered;
+
+	sc = device_get_softc(dev);
+	sc->dev = dev;
+	sc->mem_rid = 0;
+	registered = 0;
+	mtx_init(&sc->mtx, "pch_pic", NULL, MTX_SPIN);
+	mtx_ok = true;
 
 	/*
 	 * Single instance: the FDT and direct/nexus paths must not both
 	 * attach.
 	 */
-	if (pch_pic_dev != NULL)
-		return (ENXIO);
+	if (pch_pic_dev != NULL) {
+		error = ENXIO;
+		goto fail;
+	}
 	pch_pic_dev = dev;
-
-	sc = device_get_softc(dev);
-	sc->dev = dev;
-	sc->mem_rid = 0;
-	mtx_init(&sc->mtx, "pch_pic", NULL, MTX_SPIN);
+	dev_set = true;
 
 #ifdef DEV_ACPI
 	sc->is_acpi = (loongarch_efi_acpi_rsdp() != 0);
@@ -295,15 +311,18 @@ pch_pic_attach(device_t dev)
 		 */
 		if (!loongarch_acpi_pch_pic_info(&addr, &size, &gsi_base)) {
 			device_printf(dev, "no MADT BIO_PIC entry\n");
-			return (ENXIO);
+			error = ENXIO;
+			goto fail;
 		}
 		sc->gsi_base = gsi_base;
 		sc->vec_base = 0;
 		if (bus_set_resource(dev, SYS_RES_MEMORY, 0, addr, size) != 0) {
 			device_printf(dev, "cannot set MMIO resource\n");
-			return (ENXIO);
+			error = ENXIO;
+			goto fail;
 		}
 #endif
+#ifdef FDT
 	} else {
 		node = ofw_bus_get_node(dev);
 
@@ -311,17 +330,26 @@ pch_pic_attach(device_t dev)
 		if (OF_getencprop(node, "loongson,pic-base-vec", &vec_base,
 		    sizeof(vec_base)) < 0) {
 			device_printf(dev, "missing loongson,pic-base-vec\n");
-			return (ENXIO);
+			error = ENXIO;
+			goto fail;
 		}
 		sc->vec_base = (u_int)vec_base;
 		sc->gsi_base = 0;
 	}
+#else
+	} else {
+		device_printf(dev, "no ACPI and no FDT support\n");
+		error = ENXIO;
+		goto fail;
+	}
+#endif
 
 	sc->mem_res = bus_alloc_resource_any(dev, SYS_RES_MEMORY,
 	    &sc->mem_rid, RF_ACTIVE);
 	if (sc->mem_res == NULL) {
 		device_printf(dev, "cannot allocate memory resource\n");
-		return (ENXIO);
+		error = ENXIO;
+		goto fail;
 	}
 
 	/* LS7A1000 manual §5.2
@@ -354,14 +382,19 @@ pch_pic_attach(device_t dev)
 			device_printf(dev, "cannot register isrc %d\n", i);
 			goto fail;
 		}
+		registered++;
 	}
 
 	/*
 	 * Register as a PIC.  On ACPI, own the GSI space via ACPI_INTR_XREF;
 	 * on FDT, use the device-tree xref.
 	 */
+#ifdef FDT
 	xref = sc->is_acpi ? ACPI_INTR_XREF :
 	    OF_xref_from_node(ofw_bus_get_node(dev));
+#else
+	xref = ACPI_INTR_XREF;
+#endif
 	sc->xref = xref;
 	if (intr_pic_register(dev, xref) == NULL) {
 		device_printf(dev, "cannot register PIC\n");
@@ -376,7 +409,15 @@ pch_pic_attach(device_t dev)
 	return (0);
 
 fail:
-	bus_release_resource(dev, SYS_RES_MEMORY, sc->mem_rid, sc->mem_res);
+	while (registered > 0)
+		intr_isrc_deregister(&sc->isrcs[--registered].isrc);
+	if (sc->mem_res != NULL)
+		bus_release_resource(dev, SYS_RES_MEMORY, sc->mem_rid,
+		    sc->mem_res);
+	if (dev_set)
+		pch_pic_dev = NULL;
+	if (mtx_ok)
+		mtx_destroy(&sc->mtx);
 	return (error);
 }
 
@@ -405,6 +446,7 @@ pch_pic_map_intr(device_t dev, struct intr_map_data *data,
 		break;
 	}
 #endif
+#ifdef FDT
 	case INTR_MAP_DATA_FDT: {
 		struct intr_map_data_fdt *daf;
 
@@ -416,6 +458,7 @@ pch_pic_map_intr(device_t dev, struct intr_map_data *data,
 			return (EINVAL);
 		break;
 	}
+#endif
 	default:
 		return (ENOTSUP);
 	}
@@ -498,6 +541,7 @@ pch_pic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
 		break;
 	}
 #endif
+#ifdef FDT
 	case INTR_MAP_DATA_FDT: {
 		struct intr_map_data_fdt *daf;
 
@@ -518,6 +562,7 @@ pch_pic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
 		}
 		break;
 	}
+#endif
 	default:
 		return (0);
 	}
@@ -637,8 +682,10 @@ static driver_t pch_pic_driver = {
 	sizeof(struct pch_pic_softc),
 };
 
+#ifdef FDT
 EARLY_DRIVER_MODULE(pch_pic, simplebus, pch_pic_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);
+#endif
 /* Also register on nexus for direct instantiation on ACPI systems. */
 EARLY_DRIVER_MODULE(pch_pic, nexus, pch_pic_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);

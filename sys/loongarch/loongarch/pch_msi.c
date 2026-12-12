@@ -5,6 +5,7 @@
  * Copyright (c) 2026 Hiroki Sato <hrs@FreeBSD.org>
  */
 
+#include "opt_platform.h"
 #include "opt_acpi.h"
 
 #include <sys/param.h>
@@ -19,10 +20,12 @@
 #include <machine/intr.h>
 #include <machine/machdep.h>
 
+#ifdef FDT
 #include <dev/ofw/openfirm.h>
 #include <dev/ofw/ofw_bus.h>
 #include <dev/ofw/ofw_bus_subr.h>
 #include <dev/ofw/ofw_subr.h>
+#endif
 
 #include "msi_if.h"
 #include "eioic.h"
@@ -37,23 +40,28 @@ struct pch_msi_softc {
 	u_int block[EIOINTC_MAX_IRQS];
 };
 
+#ifdef FDT
 static bool
 pch_msi_has_node(phandle_t node)
 {
 
 	return (node != 0 && node != (phandle_t)-1);
 }
+#endif
 
 static int
 pch_msi_probe(device_t dev)
 {
 
+#ifdef FDT
 	if (pch_msi_has_node(ofw_bus_get_node(dev))) {
 		if (loongarch_efi_acpi_rsdp() != 0 ||
 		    !ofw_bus_status_okay(dev) ||
 		    !ofw_bus_is_compatible(dev, "loongson,pch-msi-1.0"))
 			return (ENXIO);
-	} else if (strcmp(device_get_name(dev), "pch_msi") != 0)
+	} else
+#endif
+	if (strcmp(device_get_name(dev), "pch_msi") != 0)
 		return (ENXIO);
 	device_set_desc(dev, "Loongson PCH MSI controller");
 	return (BUS_PROBE_DEFAULT);
@@ -63,13 +71,15 @@ static int
 pch_msi_attach(device_t dev)
 {
 	struct pch_msi_softc *sc;
+#ifdef FDT
 	bus_addr_t addr;
 	bus_size_t size;
+	phandle_t node;
+	pcell_t start, count;
+#endif
 #ifdef DEV_ACPI
 	vm_paddr_t doorbell;
 #endif
-	phandle_t node;
-	pcell_t start, count;
 	intptr_t xref;
 	int error;
 
@@ -77,6 +87,7 @@ pch_msi_attach(device_t dev)
 	sc->eioic = eioic_get_softc();
 	if (sc->eioic == NULL || !device_is_attached(sc->eioic->dev))
 		return (ENXIO);
+#ifdef FDT
 	node = ofw_bus_get_node(dev);
 	if (pch_msi_has_node(node)) {
 		if (ofw_reg_to_paddr(node, 0, &addr, &size, NULL) != 0 ||
@@ -90,7 +101,9 @@ pch_msi_attach(device_t dev)
 		sc->start = start;
 		sc->count = count;
 		xref = OF_xref_from_node(node);
-	} else {
+	} else
+#endif
+	{
 #ifdef DEV_ACPI
 		if (!loongarch_acpi_pch_msi_info(&doorbell, &sc->start,
 		    &sc->count))
@@ -107,15 +120,19 @@ pch_msi_attach(device_t dev)
 		return (EINVAL);
 	mtx_init(&sc->lock, "pch_msi", NULL, MTX_SPIN);
 	error = intr_msi_register(dev, xref);
-	if (error != 0) {
-		mtx_destroy(&sc->lock);
-		return (error);
-	}
+	if (error != 0)
+		goto fail;
+#ifdef FDT
 	if (pch_msi_has_node(node))
 		OF_device_register_xref(xref, dev);
+#endif
 	device_printf(dev, "vectors %u-%u, address %#jx\n", sc->start,
 	    sc->start + sc->count - 1, (uintmax_t)sc->doorbell);
 	return (0);
+
+fail:
+	mtx_destroy(&sc->lock);
+	return (error);
 }
 
 static int
@@ -253,7 +270,9 @@ static driver_t pch_msi_driver = {
 	"pch_msi", pch_msi_methods, sizeof(struct pch_msi_softc)
 };
 
+#ifdef FDT
 EARLY_DRIVER_MODULE(pch_msi, simplebus, pch_msi_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LAST);
+#endif
 EARLY_DRIVER_MODULE(pch_msi, nexus, pch_msi_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LAST);
