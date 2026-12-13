@@ -16,6 +16,7 @@
 
 #include <sys/cdefs.h>
 
+#include "opt_hwpmc_hooks.h"
 #include "opt_platform.h"
 
 #include <sys/param.h>
@@ -27,6 +28,9 @@
 #include <sys/cpuset.h>
 #include <sys/interrupt.h>
 #include <sys/smp.h>
+#ifdef HWPMC_HOOKS
+#include <sys/pmckern.h>
+#endif
 
 #include <machine/atomic.h>
 #include <machine/bus.h>
@@ -322,6 +326,9 @@ cpuic_intr(void *arg)
 	uint32_t estatus, is;
 	int bit;
 	struct cpuic_irqsrc *src;
+#ifdef HWPMC_HOOKS
+	int (*ph)(struct trapframe *);
+#endif
 #ifdef SMP
 	driver_filter_t *ipi_filt;
 #endif
@@ -355,6 +362,25 @@ cpuic_intr(void *arg)
 
 		if (bit >= INTC_NIRQS)
 			continue;
+
+#ifdef HWPMC_HOOKS
+		/*
+		 * PCOV is a per-CPU level asserted by the PMU and has no
+		 * separate intr_event; hand it to hwpmc(4) directly, as the
+		 * arm and powerpc backends do.  Mask it instead when hwpmc.ko
+		 * is not loaded so the level cannot storm.
+		 */
+		if (bit == IRQ_PCOV) {
+			ph = atomic_load_ptr(&pmc_intr);
+			if (ph != NULL) {
+				td->td_intr_nesting_level++;
+				(*ph)(frame);
+				td->td_intr_nesting_level--;
+			} else
+				cpuic_disable_intr(sc->dev, &sc->isrcs[bit].isrc);
+			continue;
+		}
+#endif
 
 		src = &sc->isrcs[bit];
 		if (intr_isrc_dispatch(&src->isrc, frame) != 0) {

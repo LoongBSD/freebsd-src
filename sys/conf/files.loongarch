@@ -75,3 +75,4 @@ loongarch/acpica/loongarch_osl_memory.c	optional acpi
 # Zstd
 contrib/zstd/lib/freebsd/zstd_kfreebsd.c		optional zstdio compile-with ${ZSTD_C}
 dev/loongson/ls7a_rtc.c		optional ls7a_rtc
+dev/hwpmc/hwpmc_loongarch.c	optional	hwpmc

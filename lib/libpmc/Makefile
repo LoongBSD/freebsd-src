@@ -11,6 +11,8 @@ EVENT_ARCH="arm64"
 EVENT_ARCH="x86"
 .elif ${MACHINE_CPUARCH} == "powerpc" && ${MACHINE_ARCH:Mpowerpc64*} != ""
 EVENT_ARCH="powerpc"
+.elif ${MACHINE_CPUARCH} == "loongarch"
+EVENT_ARCH="loongarch"
 .else
 # This will generate an empty events table
 EVENT_ARCH="none"

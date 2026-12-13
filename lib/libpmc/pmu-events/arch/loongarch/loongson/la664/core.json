@@ -1,0 +1,74 @@
+[
+    {
+        "EventCode": "0x00",
+        "EventName": "CPU_CYCLES",
+        "BriefDescription": "Processor cycles",
+        "PublicDescription": "Processor clock cycles while the counter was enabled."
+    },
+    {
+        "EventCode": "0x01",
+        "EventName": "INSTRUCTIONS",
+        "BriefDescription": "Retired instructions",
+        "PublicDescription": "Instructions retired while the counter was enabled."
+    },
+    {
+        "EventCode": "0x02",
+        "EventName": "BRANCHES",
+        "BriefDescription": "Retired branch instructions",
+        "PublicDescription": "Branch instructions retired, taken and not taken."
+    },
+    {
+        "EventCode": "0x03",
+        "EventName": "BRANCH_MISSES",
+        "BriefDescription": "Mispredicted branch instructions",
+        "PublicDescription": "Branch instructions whose direction or target was mispredicted."
+    },
+    {
+        "EventCode": "0x06",
+        "EventName": "L1I_REFERENCES",
+        "BriefDescription": "L1 instruction cache accesses",
+        "PublicDescription": "L1 instruction cache lookups."
+    },
+    {
+        "EventCode": "0x07",
+        "EventName": "L1I_MISSES",
+        "BriefDescription": "L1 instruction cache misses",
+        "PublicDescription": "L1 instruction cache lookups that missed."
+    },
+    {
+        "EventCode": "0x08",
+        "EventName": "L1D_REFERENCES",
+        "BriefDescription": "L1 data cache accesses",
+        "PublicDescription": "L1 data cache lookups."
+    },
+    {
+        "EventCode": "0x09",
+        "EventName": "L1D_MISSES",
+        "BriefDescription": "L1 data cache misses",
+        "PublicDescription": "L1 data cache lookups that missed."
+    },
+    {
+        "EventCode": "0x0c",
+        "EventName": "LL_REFERENCES",
+        "BriefDescription": "Last level cache accesses",
+        "PublicDescription": "Last level cache lookups."
+    },
+    {
+        "EventCode": "0x0d",
+        "EventName": "LL_MISSES",
+        "BriefDescription": "Last level cache misses",
+        "PublicDescription": "Last level cache lookups that missed."
+    },
+    {
+        "EventCode": "0x3b",
+        "EventName": "ITLB_MISSES",
+        "BriefDescription": "Instruction TLB misses",
+        "PublicDescription": "Instruction address translations that missed the TLB."
+    },
+    {
+        "EventCode": "0x3c",
+        "EventName": "DTLB_MISSES",
+        "BriefDescription": "Data TLB misses",
+        "PublicDescription": "Data address translations that missed the TLB."
+    }
+]
