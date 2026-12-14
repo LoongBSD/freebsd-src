@@ -176,6 +176,17 @@ INLINE_LIMIT?=	8000
 .endif
 
 #
+# The kernel manages the LSX/LASX state itself; it must not have the compiler
+# emit vector instructions on its behalf.  This matters when CPUTYPE selects
+# an -march= that implies SIMD (la464, la664): without the gate, inlining and
+# auto-vectorisation can put vst/vld outside the EUEN-guarded context switch
+# paths, and an INE in kernel mode is a panic.
+#
+.if ${MACHINE_CPUARCH} == "loongarch"
+CFLAGS+=	-mno-lsx -mno-lasx
+.endif
+
+#
 # For PowerPC we tell gcc to use floating point emulation.  This avoids using
 # floating point registers for integer operations which it has a tendency to do.
 # Also explicitly disable Altivec instructions inside the kernel.

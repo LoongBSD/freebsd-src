@@ -544,6 +544,39 @@ It is used to optimize the build for a specific CPU / core that the
 binaries run on.
 Generally, this does not change the ABI, though it can be a fine line
 between optimization for specific cases.
+On
+.Cm loongarch64
+it becomes
+.Fl march Ns = Ns Ar CPUTYPE
+for
+.Xr clang 1 .
+The default,
+.Dq Cm loongarch64 ,
+is the baseline ISA and enables no SIMD.
+.Dq Cm la464
+and
+.Dq Cm la664
+enable LSX and LASX; the latter also assumes the LA664-only extensions
+.Pq frecipe , lam-bh , lamcas , ld-seq-sa , div32 , scq .
+The architecture levels
+.Dq Cm la64v1.0
+and
+.Dq Cm la64v1.1
+enable LSX, the latter together with those LA664-only extensions.
+Binaries built for any of these require a matching CPU.
+Without an explicit
+.Fl march
+.Xr clang 1
+enables LSX but not LASX on
+.Cm loongarch64 ;
+the build system always passes one, so base system binaries inherit
+neither.
+The kernel is built with
+.Fl mno-lsx
+and
+.Fl mno-lasx
+regardless of
+.Dv CPUTYPE .
 .It Dv TARGET
 Used to set
 .Dv MACHINE
