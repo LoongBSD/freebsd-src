@@ -246,22 +246,37 @@ pci_cfgregwrite(int domain, int bus, int slot, int func, int reg,
 {
 }
 
-/* ACPI S-state sleep/wake -- not supported yet. */
+/*
+ * Stubs for ACPI subsystem symbols that are referenced at link time but
+ * not yet implemented on LoongArch.
+ */
+
+/* APEI NMI handler -- NULL (not registered). */
+int (*apei_nmi)(void);
+
+/*
+ * System sleep is not implemented yet.  Three-valued return: 1 for a
+ * successful sleep, 0 for a failed sleep, -1 when the platform cannot sleep
+ * at all.  do_sleep() in acpi.c only calls AcpiLeaveSleepStatePrep() when
+ * this is not -1, and 0 would make it unwind a state that was never entered.
+ */
 int
 acpi_sleep_machdep(struct acpi_softc *sc, int state)
 {
-	return (0);
+
+	return (-1);
 }
 
 int
 acpi_wakeup_machdep(struct acpi_softc *sc, int state, int sleep_result,
-    int flags)
+    int intr_enabled)
 {
-	return (0);
-}
 
-/* APEI NMI handler -- NULL (not registered). */
-int (*apei_nmi)(void);
+	KASSERT(sleep_result == -1,
+	    ("%s: unexpected sleep result %d", __func__, sleep_result));
+
+	return (sleep_result);
+}
 
 /*
  * LoongArch MADT (APIC) walker.  On ACPI systems the MADT describes CPUs and

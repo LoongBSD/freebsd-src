@@ -59,6 +59,10 @@ struct nexus_device {
 static struct rman mem_rman;
 static struct rman irq_rman;
 
+#ifdef DEV_ACPI
+static bool nexus_irq_is_gsi;
+#endif
+
 static int		nexus_attach(device_t);
 
 #ifdef FDT
@@ -79,6 +83,7 @@ static bus_deactivate_resource_t nexus_deactivate_resource;
 static bus_get_resource_list_t	nexus_get_reslist;
 static bus_get_rman_t		nexus_get_rman;
 static bus_map_resource_t	nexus_map_resource;
+static bus_set_resource_t	nexus_set_resource;
 static bus_unmap_resource_t	nexus_unmap_resource;
 
 #ifdef SMP
@@ -115,7 +120,7 @@ static device_method_t nexus_methods[] = {
 	DEVMETHOD(bus_get_rman,		nexus_get_rman),
 	DEVMETHOD(bus_map_resource,	nexus_map_resource),
 	DEVMETHOD(bus_release_resource, bus_generic_rman_release_resource),
-	DEVMETHOD(bus_set_resource,	bus_generic_rl_set_resource),
+	DEVMETHOD(bus_set_resource,	nexus_set_resource),
 	DEVMETHOD(bus_unmap_resource,	nexus_unmap_resource),
 #ifdef SMP
 	DEVMETHOD(bus_bind_intr,	nexus_bind_intr),
@@ -313,6 +318,27 @@ nexus_setup_intr(device_t dev, device_t child, struct resource *res, int flags,
 	error = intr_setup_irq(child, res, filt, intr, arg, flags, cookiep);
 
 	return (error);
+}
+
+static int
+nexus_set_resource(device_t dev, device_t child, int type, int rid,
+    rman_res_t start, rman_res_t count)
+{
+#if defined(DEV_ACPI) && defined(INTRNG)
+	/*
+	 * ACPI registers its own interrupt handler for the SCI through
+	 * bus_set_resource(9) on the acpi device, so that path never reaches
+	 * acpi_set_resource() and the firmware GSI would stay on the
+	 * resource.  Convert it here, the same way acpi_set_resource() does
+	 * for the children of acpi, so that intrng activates the intr_map[]
+	 * slot instead of treating the GSI as one.
+	 */
+	if (nexus_irq_is_gsi && type == SYS_RES_IRQ && start <= UINT_MAX)
+		start = (rman_res_t)nexus_acpi_map_intr(dev, child,
+		    (u_int)start, INTR_TRIGGER_LEVEL, INTR_POLARITY_HIGH);
+#endif
+	return (bus_generic_rl_set_resource(dev, child, type, rid, start,
+	    count));
 }
 
 static int
@@ -556,6 +582,7 @@ nexus_acpi_attach(device_t dev)
 	nexus_add_child(dev, 2, "pch_pic", 0);
 	nexus_add_child(dev, 3, "pch_msi", 0);
 	nexus_add_child(dev, 4, "acpi", 0);
+	nexus_irq_is_gsi = true;
 	return (nexus_attach(dev));
 }
 

@@ -35,8 +35,11 @@
 
 #include <machine/_bus.h>
 
-/* LoongArch uses the reduced hardware model (no legacy PM/GPE I/O ports). */
-#define	ACPI_REDUCED_HARDWARE	1
+/*
+ * Attach acpi after the interrupt controllers: its SCI handler needs the
+ * PCH-PIC to resolve GSI 111.
+ */
+#define	ACPI_ATTACH_PASS	(BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LAST)
 
 /* Section 5.2.10.1: global lock acquire/release functions */
 int	acpi_acquire_global_lock(volatile uint32_t *);

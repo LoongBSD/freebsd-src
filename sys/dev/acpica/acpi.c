@@ -267,8 +267,12 @@ static driver_t acpi_driver = {
     sizeof(struct acpi_softc),
 };
 
+#ifndef ACPI_ATTACH_PASS
+#define	ACPI_ATTACH_PASS	(BUS_PASS_BUS + BUS_PASS_ORDER_MIDDLE)
+#endif
+
 EARLY_DRIVER_MODULE(acpi, nexus, acpi_driver, acpi_modevent, 0,
-    BUS_PASS_BUS + BUS_PASS_ORDER_MIDDLE);
+    ACPI_ATTACH_PASS);
 MODULE_VERSION(acpi, 1);
 
 ACPI_SERIAL_DECL(acpi, "ACPI root bus");
@@ -341,7 +345,15 @@ SYSCTL_INT(_debug_acpi, OID_AUTO, interpreter_slack, CTLFLAG_RDTUN,
     &acpi_interpreter_slack, 1, "Turn on interpreter slack mode.");
 
 /* Ignore register widths set by FADT and use default widths instead. */
+#ifdef __loongarch__
+/*
+ * LoongArch firmware declares 64-bit PM1 event / 32-bit control blocks;
+ * ACPICA's narrower defaults would misplace the fixed power button bits.
+ */
+static int acpi_ignore_reg_width = 0;
+#else
 static int acpi_ignore_reg_width = 1;
+#endif
 TUNABLE_INT("debug.acpi.default_register_width", &acpi_ignore_reg_width);
 SYSCTL_INT(_debug_acpi, OID_AUTO, default_register_width, CTLFLAG_RDTUN,
     &acpi_ignore_reg_width, 1, "Ignore register widths set by FADT");
@@ -417,6 +429,23 @@ acpi_Startup(void)
 	    AcpiFormatException(status));
 	return_VALUE (status);
     }
+
+    /*
+     * Apply this before table initialization: AcpiInitializeTables() parses
+     * the FADT and already rewrites PM1 register widths when this is left at
+     * the ACPICA default. Setting it later in acpi_attach() is too late.
+     */
+    AcpiGbl_UseDefaultRegisterWidths = acpi_ignore_reg_width ? TRUE : FALSE;
+
+#ifdef __loongarch__
+    /*
+     * LoongArch has no SMM, hence no ACPI Global Lock hardware.  Leaving
+     * this enabled makes ACPICA try to initialise it and log the usual
+     * "Could not enable GlobalLock event" and "No response from Global Lock
+     * hardware, disabling lock" errors on every boot.
+     */
+    AcpiGbl_UseGlobalLock = FALSE;
+#endif
 
     /*
      * Pre-allocate space for RSDT/XSDT and DSDT tables and allow resizing
@@ -557,7 +586,6 @@ acpi_attach(device_t dev)
      */
     AcpiGbl_EnableInterpreterSlack = acpi_interpreter_slack ? TRUE : FALSE;
     AcpiGbl_EnableAmlDebugObject = acpi_debug_objects ? TRUE : FALSE;
-    AcpiGbl_UseDefaultRegisterWidths = acpi_ignore_reg_width ? TRUE : FALSE;
 
 #ifndef ACPI_DEBUG
     /*
@@ -577,6 +605,16 @@ acpi_attach(device_t dev)
 		      AcpiFormatException(status));
 	goto out;
     }
+
+    /*
+     * Some firmware reports SMI_CMD=0, which ACPICA reads as "already in
+     * ACPI mode" and skips the transition that sets SCI_EN, yet leaves
+     * SCI_EN clear at reset.  Set it here so SCIs and fixed events fire.
+     */
+    if (AcpiGbl_FADT.SmiCommand == 0 &&
+        ACPI_FAILURE(AcpiWriteBitRegister(ACPI_BITREG_SCI_ENABLE,
+            ACPI_ENABLE_EVENT)))
+        device_printf(dev, "Could not set SCI_EN\n");
 
     /* Handle MCFG table if present. */
     acpi_enable_pcie();
@@ -2790,24 +2828,57 @@ acpi_shutdown_final(void *arg, int howto)
 }
 
 static void
+acpi_enable_fixed_event(struct acpi_softc *sc, UINT32 event,
+    ACPI_EVENT_HANDLER handler, const char *name, int *first_time)
+{
+    ACPI_STATUS	status;
+
+    AcpiClearEvent(event);
+    status = AcpiInstallFixedEventHandler(event, handler, sc);
+    if (ACPI_SUCCESS(status)) {
+	if (*first_time)
+	    device_printf(sc->acpi_dev, "%s (fixed)\n", name);
+	return;
+    }
+
+    /*
+     * Print unconditionally: a disabled event means the key is dead, which
+     * is exactly the case the plain "Power Button (fixed)" line hid.
+     */
+    device_printf(sc->acpi_dev, "%s (fixed): event enable failed - %s\n",
+	name, AcpiFormatException(status));
+}
+
+static void
 acpi_enable_fixed_events(struct acpi_softc *sc)
 {
     static int	first_time = 1;
+    UINT32	value;
 
     /* Enable and clear fixed events and install handlers. */
-    if ((AcpiGbl_FADT.Flags & ACPI_FADT_POWER_BUTTON) == 0) {
-	AcpiClearEvent(ACPI_EVENT_POWER_BUTTON);
-	AcpiInstallFixedEventHandler(ACPI_EVENT_POWER_BUTTON,
-	    (ACPI_EVENT_HANDLER)acpi_event_power_button_sleep, sc);
-	if (first_time)
-	    device_printf(sc->acpi_dev, "Power Button (fixed)\n");
-    }
-    if ((AcpiGbl_FADT.Flags & ACPI_FADT_SLEEP_BUTTON) == 0) {
-	AcpiClearEvent(ACPI_EVENT_SLEEP_BUTTON);
-	AcpiInstallFixedEventHandler(ACPI_EVENT_SLEEP_BUTTON,
-	    (ACPI_EVENT_HANDLER)acpi_event_sleep_button_sleep, sc);
-	if (first_time)
-	    device_printf(sc->acpi_dev, "Sleep Button (fixed)\n");
+    if ((AcpiGbl_FADT.Flags & ACPI_FADT_POWER_BUTTON) == 0)
+	acpi_enable_fixed_event(sc, ACPI_EVENT_POWER_BUTTON,
+	    (ACPI_EVENT_HANDLER)acpi_event_power_button_sleep,
+	    "Power Button", &first_time);
+    if ((AcpiGbl_FADT.Flags & ACPI_FADT_SLEEP_BUTTON) == 0)
+	acpi_enable_fixed_event(sc, ACPI_EVENT_SLEEP_BUTTON,
+	    (ACPI_EVENT_HANDLER)acpi_event_sleep_button_sleep,
+	    "Sleep Button", &first_time);
+
+    /*
+     * PM1 registers are firmware-described memory on some platforms, where
+     * they may not be mappable or writable at all.  Report what the block
+     * really holds so that a failing event can be told apart from a failing
+     * register.
+     */
+    if (sc->acpi_verbose) {
+	if (ACPI_FAILURE(AcpiReadBitRegister(ACPI_BITREG_SCI_ENABLE, &value)))
+	    value = ~0U;
+	device_printf(sc->acpi_dev, "PM1 SCI_EN: %u\n", value);
+	if (ACPI_FAILURE(AcpiReadBitRegister(ACPI_BITREG_POWER_BUTTON_ENABLE,
+	    &value)))
+	    value = ~0U;
+	device_printf(sc->acpi_dev, "PM1 power button enable: %u\n", value);
     }
 
     first_time = 0;
@@ -3485,6 +3556,17 @@ acpi_ReqSleepState(struct acpi_softc *sc, enum power_stype stype)
 
     return (0);
 #else
+    /*
+     * Machine-dependent suspend is not implemented, but S5 still powers the
+     * system off through the shutdown handlers (acpi_poweroff and the
+     * platform fallback).  The power button and power_pm paths dispatch
+     * POWEROFF here just as they do on amd64, so handle it before rejecting
+     * the genuinely unsupported suspend types.
+     */
+    if (stype == POWER_STYPE_POWEROFF) {
+	shutdown_nice(RB_POWEROFF);
+	return (0);
+    }
     device_printf(sc->acpi_dev, "ACPI suspend not supported on this platform "
 	"(TODO suspend to idle should be, however)\n");
     return (EOPNOTSUPP);
@@ -4298,15 +4380,26 @@ acpi_event_power_button_sleep(struct acpi_softc *sc)
 {
     ACPI_FUNCTION_TRACE((char *)(uintptr_t)__func__);
 
-#if defined(__amd64__)
     if (acpi_button_resume_replay(sc, "power"))
 	return_VALUE (ACPI_INTERRUPT_HANDLED);
+#if defined(__amd64__)
     if (ACPI_FAILURE(AcpiOsExecute(OSL_NOTIFY_HANDLER,
 	(ACPI_OSD_EXEC_CALLBACK)acpi_invoke_sleep_eventhandler,
 	&sc->acpi_power_button_stype)))
 	return_VALUE (ACPI_INTERRUPT_NOT_HANDLED);
 #else
-    shutdown_nice(RB_POWEROFF);
+    /*
+     * No machine-dependent sleep support, so POWER_STYPE_UNKNOWN is the only
+     * value the sysctl can hold: shut the system down.  Any other value means
+     * the platform wired up acpi_sleep_machdep() and the event can be
+     * dispatched like on x86.
+     */
+    if (sc->acpi_power_button_stype == POWER_STYPE_UNKNOWN)
+	shutdown_nice(RB_POWEROFF);
+    else if (ACPI_FAILURE(AcpiOsExecute(OSL_NOTIFY_HANDLER,
+	(ACPI_OSD_EXEC_CALLBACK)acpi_invoke_sleep_eventhandler,
+	&sc->acpi_power_button_stype)))
+	return_VALUE (ACPI_INTERRUPT_NOT_HANDLED);
 #endif
 
     return_VALUE (ACPI_INTERRUPT_HANDLED);

@@ -272,7 +272,7 @@ static driver_t pch_msi_driver = {
 
 #ifdef FDT
 EARLY_DRIVER_MODULE(pch_msi, simplebus, pch_msi_driver, 0, 0,
-    BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LAST);
+    BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LATE);
 #endif
 EARLY_DRIVER_MODULE(pch_msi, nexus, pch_msi_driver, 0, 0,
-    BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LAST);
+    BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LATE);
