@@ -58,6 +58,12 @@ loongarch/loongarch/watch.c		standard
 loongarch/loongarch/timer.c		standard
 loongarch/loongarch/uio_machdep.c	standard
 loongarch/loongarch/unwind.c		optional	ddb | kdtrace_hooks | stack
+loongarch/loongarch/sdt_machdep.c		optional	kdtrace_hooks
+cddl/dev/dtrace/loongarch/dtrace_asm.S		optional dtrace compile-with "${DTRACE_S}"
+cddl/dev/dtrace/loongarch/dtrace_isa.c		optional dtrace compile-with "${DTRACE_C}"
+cddl/dev/dtrace/loongarch/dtrace_subr.c		optional dtrace compile-with "${DTRACE_C}"
+cddl/dev/dtrace/loongarch/instr_size.c		optional dtrace compile-with "${DTRACE_C}"
+cddl/dev/fbt/loongarch/fbt_isa.c			optional dtrace_fbt | dtraceall compile-with "${FBT_C}"
 loongarch/loongarch/vm_machdep.c	standard
 loongarch/loongarch/cpuic.c		standard
 loongarch/loongarch/eioic.c		standard

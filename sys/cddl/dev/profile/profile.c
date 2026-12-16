@@ -117,6 +117,16 @@ struct profile_probe_percpu;
 #define	PROF_ARTIFICIAL_FRAMES	12
 #endif
 
+#ifdef __loongarch__
+/*
+ * LoongArch uses the same cyclic/callout-based profile path as arm64 and
+ * riscv.  Use the value found to work on those platforms; it can be tuned
+ * later with kern.dtrace.profile.aframes once stack unwinding is verified
+ * on real hardware.
+ */
+#define	PROF_ARTIFICIAL_FRAMES	12
+#endif
+
 typedef struct profile_probe {
 	dtrace_id_t	prof_id;
 	int		prof_kind;

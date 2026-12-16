@@ -2447,6 +2447,14 @@ extern int dtrace_instr_c_sdsp(uint32_t **instr);
 extern int dtrace_instr_c_ret(uint32_t **instr);
 #endif
 
+#if defined(__loongarch__)
+extern int dtrace_match_opcode(uint32_t insn, int match, int mask);
+extern int dtrace_instr_std_ra_sp(uint32_t **instr);
+extern int dtrace_instr_jirl_ra(uint32_t **instr);
+extern int dtrace_instr_ret(uint32_t **instr);
+extern int dtrace_instr_nop(uint32_t **instr);
+#endif
+
 #endif	/* _ASM */
 
 #if defined(__i386) || defined(__amd64)
@@ -2552,6 +2560,15 @@ extern int dtrace_instr_c_ret(uint32_t **instr);
 #define	DTRACE_INVOP_RET	3
 #define	DTRACE_INVOP_C_RET	4
 #define	DTRACE_INVOP_NOP	5
+
+#elif defined(__loongarch__)
+
+/* LoongArch breakpoint instruction (break 0) used to patch FBT probes. */
+#define	DTRACE_BREAKPOINT	0x002a0000
+
+#define	DTRACE_INVOP_STD	1	/* st.d $rd, $sp, imm */
+#define	DTRACE_INVOP_RET	2	/* jirl $zero, $ra, 0 */
+#define	DTRACE_INVOP_NOP	3	/* andi $zero, $zero, 0 */
 
 #endif
 
