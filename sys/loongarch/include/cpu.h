@@ -80,92 +80,96 @@
 #define PRID_PRODUCT_MASK 0x0fff
 
 
-#define LOONGARCH_ARCH_MASK 0x3
-
 #if !defined(__ASSEMBLY__)
 
 enum cpu_type_enum {
-  CPU_UNKNOWN,
-  CPU_LOONGSON32,
-  CPU_LOONGSON64,
-  CPU_LAST
+	CPU_UNKNOWN,
+	CPU_LOONGSON64,
+	CPU_LAST
 };
 
 #endif /* !__ASSEMBLY */
 
 /*
- * ISA Level encodings
- *
+ * CPU Option encodings.  Bit numbers follow the Linux LoongArch
+ * CPU_FEATURE_* assignments so that a linuxulator can hand out the same
+ * values it does.
  */
+#define	CPU_FEATURE_CPUCFG	0	/* CPU has CPUCFG */
+#define	CPU_FEATURE_LAM		1	/* CPU has Atomic instructions */
+#define	CPU_FEATURE_LAM_BH	2	/* CPU has AM{SWAP/ADD}[_DB].{B/H} */
+#define	CPU_FEATURE_LAMCAS	3	/* CPU has AMCAS[_DB].{B/H/W/D} */
+#define	CPU_FEATURE_SCQ		4	/* CPU has SC.Q instruction */
+#define	CPU_FEATURE_UAL		5	/* CPU supports unaligned access */
+#define	CPU_FEATURE_FPU		6	/* CPU has FPU */
+#define	CPU_FEATURE_LSX		7	/* CPU has LSX (128-bit SIMD) */
+#define	CPU_FEATURE_LASX	8	/* CPU has LASX (256-bit SIMD) */
+#define	CPU_FEATURE_CRC32	9	/* CPU has CRC32 instructions */
+#define	CPU_FEATURE_COMPLEX	10	/* CPU has Complex instructions */
+#define	CPU_FEATURE_CRYPTO	11	/* CPU has Crypto instructions */
+#define	CPU_FEATURE_DIV32	12	/* CPU has DIV32 instructions */
+#define	CPU_FEATURE_LVZ		13	/* CPU has Virtualization extension */
+#define	CPU_FEATURE_LBT_X86	14	/* CPU has X86 Binary Translation */
+#define	CPU_FEATURE_LBT_ARM	15	/* CPU has ARM Binary Translation */
+#define	CPU_FEATURE_LBT_MIPS	16	/* CPU has MIPS Binary Translation */
+#define	CPU_FEATURE_TLB		17	/* CPU has TLB */
+#define	CPU_FEATURE_CSR		18	/* CPU has CSR */
+#define	CPU_FEATURE_IOCSR	19	/* CPU has IOCSR */
+#define	CPU_FEATURE_WATCH	20	/* CPU has watchpoint registers */
+#define	CPU_FEATURE_VINT	21	/* CPU has vectored interrupts */
+#define	CPU_FEATURE_CSRIPI	22	/* CPU has CSR-IPI */
+#define	CPU_FEATURE_EXTIOI	23	/* CPU has EXT-IOI */
+#define	CPU_FEATURE_PREFETCH	24	/* CPU has prefetch instructions */
+#define	CPU_FEATURE_PMP		25	/* CPU has performance counter */
+#define	CPU_FEATURE_SCALEFREQ	26	/* CPU supports cpufreq scaling */
+#define	CPU_FEATURE_FLATMODE	27	/* CPU has flat mode */
+#define	CPU_FEATURE_EIODECODE	28	/* CPU has EXTIOI pin decode mode */
+#define	CPU_FEATURE_GUESTID	29	/* CPU has GuestID feature */
+#define	CPU_FEATURE_HYPERVISOR	30	/* CPU has hypervisor (running in VM) */
+#define	CPU_FEATURE_PTW		31	/* CPU has hardware page table walker */
+#define	CPU_FEATURE_LSPW	32	/* CPU has LSPW (lddir/ldpte) */
+#define	CPU_FEATURE_MSGINT	33	/* CPU has MSG interrupt */
+#define	CPU_FEATURE_AVECINT	34	/* CPU has AVEC interrupt */
+#define	CPU_FEATURE_REDIRECTINT	35	/* CPU has interrupt remapping */
 
-#define LOONGARCH_CPU_ISA_LA32R 0x00000001
-#define LOONGARCH_CPU_ISA_LA32S 0x00000002
-#define LOONGARCH_CPU_ISA_LA64  0x00000004
+#define	LOONGARCH_CPU_CPUCFG		BIT_ULL(CPU_FEATURE_CPUCFG)
+#define	LOONGARCH_CPU_LAM		BIT_ULL(CPU_FEATURE_LAM)
+#define	LOONGARCH_CPU_LAM_BH		BIT_ULL(CPU_FEATURE_LAM_BH)
+#define	LOONGARCH_CPU_LAMCAS		BIT_ULL(CPU_FEATURE_LAMCAS)
+#define	LOONGARCH_CPU_SCQ		BIT_ULL(CPU_FEATURE_SCQ)
+#define	LOONGARCH_CPU_UAL		BIT_ULL(CPU_FEATURE_UAL)
+#define	LOONGARCH_CPU_FPU		BIT_ULL(CPU_FEATURE_FPU)
+#define	LOONGARCH_CPU_LSX		BIT_ULL(CPU_FEATURE_LSX)
+#define	LOONGARCH_CPU_LASX		BIT_ULL(CPU_FEATURE_LASX)
+#define	LOONGARCH_CPU_CRC32		BIT_ULL(CPU_FEATURE_CRC32)
+#define	LOONGARCH_CPU_COMPLEX		BIT_ULL(CPU_FEATURE_COMPLEX)
+#define	LOONGARCH_CPU_CRYPTO		BIT_ULL(CPU_FEATURE_CRYPTO)
+#define	LOONGARCH_CPU_DIV32		BIT_ULL(CPU_FEATURE_DIV32)
+#define	LOONGARCH_CPU_LVZ		BIT_ULL(CPU_FEATURE_LVZ)
+#define	LOONGARCH_CPU_LBT_X86		BIT_ULL(CPU_FEATURE_LBT_X86)
+#define	LOONGARCH_CPU_LBT_ARM		BIT_ULL(CPU_FEATURE_LBT_ARM)
+#define	LOONGARCH_CPU_LBT_MIPS		BIT_ULL(CPU_FEATURE_LBT_MIPS)
+#define	LOONGARCH_CPU_TLB		BIT_ULL(CPU_FEATURE_TLB)
+#define	LOONGARCH_CPU_CSR		BIT_ULL(CPU_FEATURE_CSR)
+#define	LOONGARCH_CPU_IOCSR		BIT_ULL(CPU_FEATURE_IOCSR)
+#define	LOONGARCH_CPU_WATCH		BIT_ULL(CPU_FEATURE_WATCH)
+#define	LOONGARCH_CPU_VINT		BIT_ULL(CPU_FEATURE_VINT)
+#define	LOONGARCH_CPU_CSRIPI		BIT_ULL(CPU_FEATURE_CSRIPI)
+#define	LOONGARCH_CPU_EXTIOI		BIT_ULL(CPU_FEATURE_EXTIOI)
+#define	LOONGARCH_CPU_PREFETCH		BIT_ULL(CPU_FEATURE_PREFETCH)
+#define	LOONGARCH_CPU_PMP		BIT_ULL(CPU_FEATURE_PMP)
+#define	LOONGARCH_CPU_SCALEFREQ		BIT_ULL(CPU_FEATURE_SCALEFREQ)
+#define	LOONGARCH_CPU_FLATMODE		BIT_ULL(CPU_FEATURE_FLATMODE)
+#define	LOONGARCH_CPU_EIODECODE		BIT_ULL(CPU_FEATURE_EIODECODE)
+#define	LOONGARCH_CPU_GUESTID		BIT_ULL(CPU_FEATURE_GUESTID)
+#define	LOONGARCH_CPU_HYPERVISOR	BIT_ULL(CPU_FEATURE_HYPERVISOR)
+#define	LOONGARCH_CPU_PTW		BIT_ULL(CPU_FEATURE_PTW)
+#define	LOONGARCH_CPU_LSPW		BIT_ULL(CPU_FEATURE_LSPW)
+#define	LOONGARCH_CPU_MSGINT		BIT_ULL(CPU_FEATURE_MSGINT)
+#define	LOONGARCH_CPU_AVECINT		BIT_ULL(CPU_FEATURE_AVECINT)
+#define	LOONGARCH_CPU_REDIRECTINT	BIT_ULL(CPU_FEATURE_REDIRECTINT)
 
-#define LOONGARCH_CPU_ISA_32BIT					\
-	(LOONGARCH_CPU_ISA_LA32R | LOONGARCH_CPU_ISA_LA32S)
-#define LOONGARCH_CPU_ISA_64BIT LOONGARCH_CPU_ISA_LA64
-
-/*
- * CPU Option encodings
- */
-#define CPU_FEATURE_CPUCFG    0 /* CPU has CPUCFG */
-#define CPU_FEATURE_LAM     1 /* CPU has Atomic instructions */
-#define CPU_FEATURE_UAL     2 /* CPU supports unaligned access */
-#define CPU_FEATURE_FPU     3 /* CPU has FPU */
-#define CPU_FEATURE_LSX     4 /* CPU has LSX (128-bit SIMD) */
-#define CPU_FEATURE_LASX    5 /* CPU has LASX (256-bit SIMD) */
-#define CPU_FEATURE_CRC32   6 /* CPU has CRC32 instructions */
-#define CPU_FEATURE_COMPLEX   7 /* CPU has Complex instructions */
-#define CPU_FEATURE_CRYPTO    8 /* CPU has Crypto instructions */
-#define CPU_FEATURE_LVZ     9 /* CPU has Virtualization extension */
-#define CPU_FEATURE_LBT_X86   10  /* CPU has X86 Binary Translation */
-#define CPU_FEATURE_LBT_ARM   11  /* CPU has ARM Binary Translation */
-#define CPU_FEATURE_LBT_MIPS    12  /* CPU has MIPS Binary Translation */
-#define CPU_FEATURE_TLB     13  /* CPU has TLB */
-#define CPU_FEATURE_CSR     14  /* CPU has CSR */
-#define CPU_FEATURE_WATCH   15  /* CPU has watchpoint registers */
-#define CPU_FEATURE_VINT    16  /* CPU has vectored interrupts */
-#define CPU_FEATURE_CSRIPI    17  /* CPU has CSR-IPI */
-#define CPU_FEATURE_EXTIOI    18  /* CPU has EXT-IOI */
-#define CPU_FEATURE_PREFETCH    19  /* CPU has prefetch instructions */
-#define CPU_FEATURE_PMP     20  /* CPU has perfermance counter */
-#define CPU_FEATURE_SCALEFREQ   21  /* CPU supports cpufreq scaling */
-#define CPU_FEATURE_FLATMODE    22  /* CPU has flat mode */
-#define CPU_FEATURE_EIODECODE 23 /* CPU has EXTIOI interrupt pin decode mode */
-#define CPU_FEATURE_GUESTID   24  /* CPU has GuestID feature */
-#define CPU_FEATURE_HYPERVISOR    25  /* CPU has hypervisor (running in VM) */
-#define CPU_FEATURE_PTW     26  /* CPU has hardware page table walker */
-
-#define LOONGARCH_CPU_CPUCFG    BIT_ULL(CPU_FEATURE_CPUCFG)
-#define LOONGARCH_CPU_LAM   BIT_ULL(CPU_FEATURE_LAM)
-#define LOONGARCH_CPU_UAL   BIT_ULL(CPU_FEATURE_UAL)
-#define LOONGARCH_CPU_FPU   BIT_ULL(CPU_FEATURE_FPU)
-#define LOONGARCH_CPU_LSX   BIT_ULL(CPU_FEATURE_LSX)
-#define LOONGARCH_CPU_LASX    BIT_ULL(CPU_FEATURE_LASX)
-#define LOONGARCH_CPU_CRC32   BIT_ULL(CPU_FEATURE_CRC32)
-#define LOONGARCH_CPU_COMPLEX   BIT_ULL(CPU_FEATURE_COMPLEX)
-#define LOONGARCH_CPU_CRYPTO    BIT_ULL(CPU_FEATURE_CRYPTO)
-#define LOONGARCH_CPU_LVZ   BIT_ULL(CPU_FEATURE_LVZ)
-#define LOONGARCH_CPU_LBT_X86   BIT_ULL(CPU_FEATURE_LBT_X86)
-#define LOONGARCH_CPU_LBT_ARM   BIT_ULL(CPU_FEATURE_LBT_ARM)
-#define LOONGARCH_CPU_LBT_MIPS    BIT_ULL(CPU_FEATURE_LBT_MIPS)
-#define LOONGARCH_CPU_TLB   BIT_ULL(CPU_FEATURE_TLB)
-#define LOONGARCH_CPU_CSR   BIT_ULL(CPU_FEATURE_CSR)
-#define LOONGARCH_CPU_WATCH   BIT_ULL(CPU_FEATURE_WATCH)
-#define LOONGARCH_CPU_VINT    BIT_ULL(CPU_FEATURE_VINT)
-#define LOONGARCH_CPU_CSRIPI    BIT_ULL(CPU_FEATURE_CSRIPI)
-#define LOONGARCH_CPU_EXTIOI    BIT_ULL(CPU_FEATURE_EXTIOI)
-#define LOONGARCH_CPU_PREFETCH    BIT_ULL(CPU_FEATURE_PREFETCH)
-#define LOONGARCH_CPU_PMP   BIT_ULL(CPU_FEATURE_PMP)
-#define LOONGARCH_CPU_SCALEFREQ   BIT_ULL(CPU_FEATURE_SCALEFREQ)
-#define LOONGARCH_CPU_FLATMODE    BIT_ULL(CPU_FEATURE_FLATMODE)
-#define LOONGARCH_CPU_EIODECODE   BIT_ULL(CPU_FEATURE_EIODECODE)
-#define LOONGARCH_CPU_GUESTID   BIT_ULL(CPU_FEATURE_GUESTID)
-#define LOONGARCH_CPU_HYPERVISOR  BIT_ULL(CPU_FEATURE_HYPERVISOR)
-#define LOONGARCH_CPU_PTW   BIT_ULL(CPU_FEATURE_PTW)
-
-/* Flags passed in AT_HWCAP */
+/* Flags passed in AT_HWCAP, numbered as in the Linux LoongArch uapi. */
 #define	HWCAP_LOONGARCH_CPUCFG	(1 << 0)
 #define	HWCAP_LOONGARCH_LAM	(1 << 1)
 #define	HWCAP_LOONGARCH_UAL	(1 << 2)
@@ -180,6 +184,11 @@ enum cpu_type_enum {
 #define	HWCAP_LOONGARCH_LBT_ARM	(1 << 11)
 #define	HWCAP_LOONGARCH_LBT_MIPS	(1 << 12)
 #define	HWCAP_LOONGARCH_PTW	(1 << 13)
+#define	HWCAP_LOONGARCH_LSPW	(1 << 14)
+#define	HWCAP_LOONGARCH_SCQ	(1 << 15)
+#define	HWCAP_LOONGARCH_LAM_BH	(1 << 16)
+#define	HWCAP_LOONGARCH_LAMCAS	(1 << 17)
+#define	HWCAP_LOONGARCH_DIV32	(1 << 18)
 
 /* cache_desc->flags */
 enum {
@@ -244,8 +253,10 @@ struct cpuinfo_loongarch {
 };
 
 struct cpu_desc {
-	const char	*cpu_mvendor_name;
-	const char	*cpu_march_name;
+	const char	*cpu_vendor_name;
+	const char	*cpu_series_name;
+	uint32_t	cpu_series;	/* PRID Series ID (CPUCFG0 bits 15:12) */
+	uint32_t	cpu_product;	/* PRID Product ID (CPUCFG0 bits 11:0) */
 
 	struct cpuinfo_loongarch cpuinfo;
 };
