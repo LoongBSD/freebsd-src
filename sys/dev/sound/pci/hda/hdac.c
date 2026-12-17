@@ -60,6 +60,8 @@
 #define HDAC_QUIRK_DMAPOS	(1 << 1)
 #define HDAC_QUIRK_MSI		(1 << 2)
 #define HDAC_QUIRK_SDCTL32	(1 << 3)
+/* RIRBSTS.RINTFL cannot be cleared once set: leave the RIRB interrupt off. */
+#define HDAC_QUIRK_NORIRBINT	(1 << 4)
 
 static const struct {
 	const char *key;
@@ -78,7 +80,9 @@ static const struct {
 	char		quirks_on;
 	char		quirks_off;
 } hdac_devices[] = {
-	{ 0x7a370014, "Loongson HDMI", HDAC_QUIRK_SDCTL32, 0 },
+	{ 0x7a370014, "Loongson HDMI", HDAC_QUIRK_SDCTL32 |
+	    HDAC_QUIRK_NORIRBINT, 0 },
+	{ 0x7a070014, "Loongson", HDAC_QUIRK_NORIRBINT, 0 },
 	{ HDA_INTEL_OAK,     "Intel Oaktrail",	0, 0 },
 	{ HDA_INTEL_CMLKLP,  "Intel Comet Lake-LP",	0, 0 },
 	{ HDA_INTEL_CMLKH,   "Intel Comet Lake-H",	0, 0 },
@@ -354,12 +358,13 @@ hdac_one_intr(struct hdac_softc *sc, uint32_t intsts)
 		 */
 
 		/* Get as many responses that we can */
-		rirbsts = HDAC_READ_1(&sc->mem, HDAC_RIRBSTS);
-		while (rirbsts & HDAC_RIRBSTS_RINTFL) {
+		for (i = 0; i < 10; i++) {
+			rirbsts = HDAC_READ_1(&sc->mem, HDAC_RIRBSTS);
+			if ((rirbsts & HDAC_RIRBSTS_RINTFL) == 0)
+				break;
 			HDAC_WRITE_1(&sc->mem,
 			    HDAC_RIRBSTS, HDAC_RIRBSTS_RINTFL);
 			hdac_rirb_flush(sc);
-			rirbsts = HDAC_READ_1(&sc->mem, HDAC_RIRBSTS);
 		}
 		if (sc->unsolq_rp != sc->unsolq_wp)
 			taskqueue_enqueue(taskqueue_thread, &sc->unsolq_task);
@@ -389,6 +394,7 @@ hdac_intr_handler(void *context)
 {
 	struct hdac_softc *sc;
 	uint32_t intsts;
+	int i;
 
 	sc = (struct hdac_softc *)context;
 
@@ -403,10 +409,11 @@ hdac_intr_handler(void *context)
 	 * again.
 	 */
 	hdac_lock(sc);
-	intsts = HDAC_READ_4(&sc->mem, HDAC_INTSTS);
-	while (intsts != 0xffffffff && (intsts & HDAC_INTSTS_GIS) != 0) {
-		hdac_one_intr(sc, intsts);
+	for (i = 0; i < 10; i++) {
 		intsts = HDAC_READ_4(&sc->mem, HDAC_INTSTS);
+		if (intsts == 0xffffffff || (intsts & HDAC_INTSTS_GIS) == 0)
+			break;
+		hdac_one_intr(sc, intsts);
 	}
 	hdac_unlock(sc);
 }
@@ -1100,7 +1107,15 @@ hdac_rirb_init(struct hdac_softc *sc)
 	HDAC_WRITE_1(&sc->mem, HDAC_RIRBCTL,
 	    HDAC_RIRBCTL_RIRBOIC | HDAC_RIRBCTL_RINTCTL);
 #else
-	HDAC_WRITE_1(&sc->mem, HDAC_RIRBCTL, HDAC_RIRBCTL_RINTCTL);
+	/*
+	 * Arming RINTCTL latches RINTFL, which the Loongson controllers
+	 * never clear; the interrupt handler then spins forever on it.
+	 * Responses are still collected by hdac_send_command().
+	 */
+	if ((sc->quirks_on & HDAC_QUIRK_NORIRBINT) != 0)
+		HDAC_WRITE_1(&sc->mem, HDAC_RIRBCTL, 0);
+	else
+		HDAC_WRITE_1(&sc->mem, HDAC_RIRBCTL, HDAC_RIRBCTL_RINTCTL);
 #endif
 
 	/*

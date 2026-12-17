@@ -284,14 +284,17 @@ loongson_pcib_write_config(device_t dev, u_int bus, u_int slot, u_int func,
 		return;
 
 	/*
-	 * Protect LS7A integrated GPU (slot 6) from PCI BAR sizing.
+	 * Protect LS7A integrated GPU (slot 6 func 0-1) from PCI BAR sizing.
 	 * Writing the command register (reg 0x04) to disable MEMEN during
 	 * BAR sizing also gates the prefetchable memory window
 	 * (0xe4800000000, used for framebuffer scanout), making CPU
-	 * accesses return 0xffffffff (PCIe UR).  Block cmdreg and BAR
-	 * writes on slot 6 func 0-2.
+	 * accesses return 0xffffffff (PCIe UR).  Slot 6 func 2 is the HDMI
+	 * HDA controller and is not part of the display path: blocking its
+	 * command register keeps memory decode disabled, so the HDA
+	 * register window reads back 0xffffffff and the controller can
+	 * never be brought out of reset.
 	 */
-	if (busrel == 0 && slot == 6 && func <= 2 &&
+	if (busrel == 0 && slot == 6 && func <= 1 &&
 	    (reg == PCIR_COMMAND ||
 	    (reg >= PCIR_BAR(0) && reg <= PCIR_BAR(5) + 3)))
 		return;
