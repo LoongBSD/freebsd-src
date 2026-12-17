@@ -53,8 +53,9 @@ fbt_invop(uintptr_t addr, struct trapframe *frame, uintptr_t rval)
 			    frame->tf_a[1], frame->tf_a[2],
 			    frame->tf_a[3], frame->tf_a[4]);
 		} else {
-			dtrace_probe(fbt->fbtp_id, fbt->fbtp_roffset, rval,
-			    0, 0, 0);
+			/* $a0 holds the return value at the ret site. */
+			dtrace_probe(fbt->fbtp_id, fbt->fbtp_roffset,
+			    frame->tf_a[0], 0, 0, 0);
 		}
 
 		cpu->cpu_dtrace_caller = 0;

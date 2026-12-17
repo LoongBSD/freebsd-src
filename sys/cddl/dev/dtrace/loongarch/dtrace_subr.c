@@ -204,10 +204,10 @@ dtrace_invop_start(struct trapframe *frame)
 
 	if (dtrace_match_opcode(invop, LA_STD_RA_SP_MATCH,
 	    LA_STD_RA_SP_MASK)) {
-		/* st.d $rd, $sp, imm: imm is bits[21:10], scaled by 8. */
+		/* st.d $rd, $sp, imm: imm is a plain byte offset. */
 		imm = LA_STD_IMM(invop);
 		/* st.d stores rd ($ra); rj is the $sp base. */
-		*(uint64_t *)(frame->tf_sp + imm * 8) =
+		*(uint64_t *)(frame->tf_sp + imm) =
 		    dtrace_getreg(frame, invop & 0x1f);
 		frame->tf_era += INSN_SIZE;
 		return (0);

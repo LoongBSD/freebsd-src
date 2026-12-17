@@ -14,8 +14,8 @@
 #define	LA_INSN_RET		0x4c000020	/* jirl $zero, $ra, 0 */
 #define	LA_INSN_BREAK		0x002a0000	/* break 0 */
 
-/* st.d $rd, $rj, imm: opcode 0x29c00000, imm is bits[21:10] * 8.
- * rd = bits[4:0], rj = bits[9:5]. */
+/* st.d $rd, $rj, imm: opcode 0x29c00000, imm is the signed
+ * bits[21:10] byte offset.  rd = bits[4:0], rj = bits[9:5]. */
 #define	LA_STD_MASK		0xffc00000
 #define	LA_STD_D		0x29c00000
 #define	LA_STD_RA_SP_MASK	0xffc003ff	/* opcode + rj=$sp + rd=$ra */
@@ -25,7 +25,7 @@
 #define	LA_JIRL_RA_MASK		0xfc00041f
 #define	LA_JIRL_RA_MATCH	0x4c000020
 
-/* Extract the sign-extended 12-bit scaled immediate of a st.d/ld.d. */
+/* Extract the sign-extended 12-bit immediate of a st.d/ld.d. */
 #define	LA_STD_IMM(insn)	({				\
 	int64_t _imm = ((insn) >> 10) & 0xfff;			\
 	if (_imm & 0x800)					\

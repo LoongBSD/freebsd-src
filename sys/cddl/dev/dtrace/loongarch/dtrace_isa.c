@@ -40,6 +40,8 @@
 
 #include <sys/kdb.h>
 
+#include <cddl/dev/dtrace/dtrace_cddl.h>
+
 #include "dtrace_isa.h"
 #include "regset.h"
 
@@ -216,23 +218,94 @@ dtrace_getustackdepth(void)
 
 	n += dtrace_getustack_common(NULL, 0, pc, fp);
 
-	return (0);
+	return (n);
 }
 
 void
 dtrace_getufpstack(uint64_t *pcstack, uint64_t *fpstack, int pcstack_limit)
 {
+	proc_t *p = curproc;
+	struct trapframe *tf;
+	volatile uint16_t *flags =
+	    (volatile uint16_t *)&cpu_core[curcpu].cpuc_dtrace_flags;
+	uintptr_t pc, fp;
 
-	printf("IMPLEMENT ME: %s\n", __func__);
+	if (*flags & CPU_DTRACE_FAULT)
+		return;
+	if (pcstack_limit <= 0)
+		return;
+	if (p == NULL || (tf = curthread->td_frame) == NULL)
+		goto zero;
+
+	*pcstack++ = (uint64_t)p->p_pid;
+	pcstack_limit--;
+	if (pcstack_limit <= 0)
+		return;
+
+	pc = tf->tf_era;
+	fp = tf->tf_fp;
+
+	if (DTRACE_CPUFLAG_ISSET(CPU_DTRACE_ENTRY)) {
+		/* The frame pointer has not been pushed yet. */
+		*pcstack++ = (uint64_t)pc;
+		*fpstack++ = 0;
+		pcstack_limit--;
+		if (pcstack_limit <= 0)
+			return;
+		pc = tf->tf_ra;
+	}
+
+	while (pc != 0) {
+		*pcstack++ = (uint64_t)pc;
+		*fpstack++ = fp;
+		pcstack_limit--;
+		if (pcstack_limit <= 0 || fp == 0)
+			break;
+
+		/* LoongArch frame: fp[-2] = caller fp, fp[-1] = return pc. */
+		pc = dtrace_fuword64((void *)(fp - sizeof(uint64_t)));
+		fp = dtrace_fuword64((void *)(fp - 2 * sizeof(uint64_t)));
+
+		if (*flags & CPU_DTRACE_FAULT) {
+			*flags &= ~CPU_DTRACE_FAULT;
+			break;
+		}
+	}
+
+zero:
+	while (pcstack_limit-- > 0)
+		*pcstack++ = 0;
 }
 
-/*ARGSUSED*/
 uint64_t
-dtrace_getarg(int arg __unused, int aframes __unused)
+dtrace_getarg(int arg, int aframes __unused)
 {
+	struct trapframe *tf;
+	uintptr_t p;
+	uint64_t val;
 
-	printf("IMPLEMENT ME: %s\n", __func__);
-	return (0);
+	/* Only invop providers can supply arguments here. */
+	if ((tf = curthread->t_dtrace_trapframe) == NULL) {
+		DTRACE_CPUFLAG_SET(CPU_DTRACE_ILLOP);
+		return (0);
+	}
+	if (arg < 8)
+		return (tf->tf_a[arg]);
+
+	p = tf->tf_sp + (arg - 8) * sizeof(uint64_t);
+	if ((p & 7) != 0) {
+		DTRACE_CPUFLAG_SET(CPU_DTRACE_BADALIGN);
+		cpu_core[curcpu].cpuc_dtrace_illval = p;
+		return (0);
+	}
+	if (!kstack_contains(curthread, p, sizeof(uint64_t))) {
+		DTRACE_CPUFLAG_SET(CPU_DTRACE_BADADDR);
+		cpu_core[curcpu].cpuc_dtrace_illval = p;
+		return (0);
+	}
+	memcpy(&val, (void *)p, sizeof (val));
+
+	return (val);
 }
 
 int
