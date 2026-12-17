@@ -59,7 +59,7 @@
 #endif
 
 #include "pic_if.h"
-#include "eioic.h"
+#include "eiointc.h"
 
 /*
  * Official Loongson 7A1000 manual:
@@ -108,7 +108,7 @@
 
 #define	FDT_IRQ_TYPE_LEVEL_HIGH	4
 
-struct pch_pic_irqsrc {
+struct pchpic_irqsrc {
 	struct intr_irqsrc	isrc;
 	u_int			irq; /* PCH-PIC input index */
 	int			storm_refire; /* fast re-fire counter */
@@ -118,7 +118,7 @@ struct pch_pic_irqsrc {
 						 * throttled */
 };
 
-struct pch_pic_softc {
+struct pchpic_softc {
 	device_t		dev;
 	struct resource		*mem_res;
 	int			mem_rid;
@@ -131,22 +131,22 @@ struct pch_pic_softc {
 	intptr_t		xref;		/* this PIC's xref (FDT or
 						 * ACPI_INTR_XREF) */
 	struct mtx		mtx;
-	struct pch_pic_irqsrc	isrcs[PIC_COUNT];
+	struct pchpic_irqsrc	isrcs[PIC_COUNT];
 };
 
-static device_t pch_pic_dev;	/* single-instance guard */
+static device_t pchpic_dev;	/* single-instance guard */
 
 /*
- * Look up the PCH-PIC's xref (0 until the pch_pic driver has attached).
+ * Look up the PCH-PIC's xref (0 until the pchpic driver has attached).
  * Used by nexus for PCI INTx routing.
  */
 intptr_t
-pch_pic_get_xref(void)
+pchpic_get_xref(void)
 {
 	device_t d;
-	struct pch_pic_softc *sc;
+	struct pchpic_softc *sc;
 
-	d = devclass_get_device(devclass_find("pch_pic"), 0);
+	d = devclass_get_device(devclass_find("pchpic"), 0);
 	if (d == NULL)
 		return (0);
 	sc = device_get_softc(d);
@@ -154,54 +154,54 @@ pch_pic_get_xref(void)
 }
 
 static inline uint32_t
-pch_pic_read(struct pch_pic_softc *sc, bus_size_t off)
+pchpic_read(struct pchpic_softc *sc, bus_size_t off)
 {
 
 	return (bus_read_4(sc->mem_res, off));
 }
 
 static inline void
-pch_pic_write(struct pch_pic_softc *sc, bus_size_t off, uint32_t val)
+pchpic_write(struct pchpic_softc *sc, bus_size_t off, uint32_t val)
 {
 
 	bus_write_4(sc->mem_res, off, val);
 }
 
 static void
-pch_pic_bit_set(struct pch_pic_softc *sc, int offset, int bit)
+pchpic_bit_set(struct pchpic_softc *sc, int offset, int bit)
 {
 	uint32_t val;
 	bus_size_t reg;
 
 	reg = offset + (bit / PIC_COUNT_PER_REG) * 4;
-	val = pch_pic_read(sc, reg);
+	val = pchpic_read(sc, reg);
 	val |= (1U << (bit % PIC_COUNT_PER_REG));
-	pch_pic_write(sc, reg, val);
+	pchpic_write(sc, reg, val);
 }
 
 static void
-pch_pic_bit_clr(struct pch_pic_softc *sc, int offset, int bit)
+pchpic_bit_clr(struct pchpic_softc *sc, int offset, int bit)
 {
 	uint32_t val;
 	bus_size_t reg;
 
 	reg = offset + (bit / PIC_COUNT_PER_REG) * 4;
-	val = pch_pic_read(sc, reg);
+	val = pchpic_read(sc, reg);
 	val &= ~(1U << (bit % PIC_COUNT_PER_REG));
-	pch_pic_write(sc, reg, val);
+	pchpic_write(sc, reg, val);
 }
 
 static void
-pch_pic_ack(struct pch_pic_softc *sc, u_int irq)
+pchpic_ack(struct pchpic_softc *sc, u_int irq)
 {
 
 	/* INTCLR is write-only; a read-modify-write has undefined read data. */
-	pch_pic_write(sc, PCH_PIC_CLR + (irq / PIC_COUNT_PER_REG) * 4,
+	pchpic_write(sc, PCH_PIC_CLR + (irq / PIC_COUNT_PER_REG) * 4,
 	    1U << (irq % PIC_COUNT_PER_REG));
 }
 
 static void
-pch_pic_reset(struct pch_pic_softc *sc)
+pchpic_reset(struct pchpic_softc *sc)
 {
 	int i;
 
@@ -215,8 +215,8 @@ pch_pic_reset(struct pch_pic_softc *sc)
 
 	for (i = 0; i < 2; i++) {
 		/* Unmask only inputs with an installed interrupt handler. */
-		pch_pic_write(sc, PCH_PIC_MASK + 4 * i, 0xffffffff);
-		pch_pic_write(sc, PCH_PIC_CLR + 4 * i, 0xFFFFFFFF);
+		pchpic_write(sc, PCH_PIC_MASK + 4 * i, 0xffffffff);
+		pchpic_write(sc, PCH_PIC_CLR + 4 * i, 0xFFFFFFFF);
 		/*
 		 * Distribution mode = fixed (7A1000 manual §5.4: AUTO_CTRL
 		 * selects fixed/rotating/idle/busy distribution among the two
@@ -224,27 +224,27 @@ pch_pic_reset(struct pch_pic_softc *sc)
 		 * recommended and must not be changed mid-run).  Routing
 		 * follows ROUTE_ENTRY.
 		 */
-		pch_pic_write(sc, PCH_PIC_AUTO0 + 4 * i, 0);
-		pch_pic_write(sc, PCH_PIC_AUTO1 + 4 * i, 0);
+		pchpic_write(sc, PCH_PIC_AUTO0 + 4 * i, 0);
+		pchpic_write(sc, PCH_PIC_AUTO1 + 4 * i, 0);
 		/* Enable HTMSI transformer for all */
-		pch_pic_write(sc, PCH_PIC_HTMSI_EN + 4 * i, 0xFFFFFFFF);
+		pchpic_write(sc, PCH_PIC_HTMSI_EN + 4 * i, 0xFFFFFFFF);
 		/*
 		 * PCI legacy INTx is active-low, level-triggered (PCI spec).
 		 * Default all inputs to level/active-low here.
 		 */
-		pch_pic_write(sc, PCH_PIC_EDGE + 4 * i, 0);
-		pch_pic_write(sc, PCH_PIC_POL + 4 * i, 0xFFFFFFFF);
+		pchpic_write(sc, PCH_PIC_EDGE + 4 * i, 0);
+		pchpic_write(sc, PCH_PIC_POL + 4 * i, 0xFFFFFFFF);
 	}
 }
 
 static int
-pch_pic_probe(device_t dev)
+pchpic_probe(device_t dev)
 {
 
 	/*
 	 * Two paths.  FDT node: used only when ACPI is absent (FDT fallback),
 	 * otherwise ofwbus duplicates the nexus (ACPI) instance.  nexus/ACPI
-	 * direct child (no OFW node): match by name "pch_pic".
+	 * direct child (no OFW node): match by name "pchpic".
 	 */
 #ifdef FDT
 	if (ofw_bus_get_node(dev) != -1) {
@@ -255,18 +255,19 @@ pch_pic_probe(device_t dev)
 	} else
 #endif
 	{
-		if (strcmp(device_get_name(dev), "pch_pic") != 0)
+		if (strcmp(device_get_name(dev), "pchpic") != 0)
 			return (ENXIO);
 	}
 
-	device_set_desc(dev, "LoongArch PCH PIC");
+	device_set_desc(dev,
+	    "Loongson Platform Controller Hub Interrupt Controller");
 	return (BUS_PROBE_DEFAULT);
 }
 
 static int
-pch_pic_attach(device_t dev)
+pchpic_attach(device_t dev)
 {
-	struct pch_pic_softc *sc;
+	struct pchpic_softc *sc;
 #ifdef FDT
 	phandle_t node;
 	pcell_t vec_base;
@@ -279,18 +280,18 @@ pch_pic_attach(device_t dev)
 	sc->dev = dev;
 	sc->mem_rid = 0;
 	registered = 0;
-	mtx_init(&sc->mtx, "pch_pic", NULL, MTX_SPIN);
+	mtx_init(&sc->mtx, "pchpic", NULL, MTX_SPIN);
 	mtx_ok = true;
 
 	/*
 	 * Single instance: the FDT and direct/nexus paths must not both
 	 * attach.
 	 */
-	if (pch_pic_dev != NULL) {
+	if (pchpic_dev != NULL) {
 		error = ENXIO;
 		goto fail;
 	}
-	pch_pic_dev = dev;
+	pchpic_dev = dev;
 	dev_set = true;
 
 #ifdef DEV_ACPI
@@ -356,18 +357,18 @@ pch_pic_attach(device_t dev)
 	 * Determine number of interrupt inputs from the Interrupt controller
 	 * identification register 2, actual number of interrupts: [23:16] + 1
 	 */
-	sc->vec_count = ((pch_pic_read(sc, PCH_PIC_INT_NUM) >> PCH_PIC_INT_NUM_SHIFT) &
-				PCH_PIC_INT_NUM_MASK) + 1;
+	sc->vec_count = ((pchpic_read(sc, PCH_PIC_INT_NUM) >>
+	    PCH_PIC_INT_NUM_SHIFT) & PCH_PIC_INT_NUM_MASK) + 1;
 	if (sc->vec_count == 0 || sc->vec_count > PIC_COUNT)
 		sc->vec_count = PIC_COUNT;
 
 	/* Initialize routing and mask all interrupts */
-	pch_pic_reset(sc);
+	pchpic_reset(sc);
 
 	/*
 	 * Register our own ISRCs (one per input).  pic_map_intr returns these
-	 * to INTRNG and associates each with its EIOINTC vector (eioic child
-	 * pointer), so eioic_intr dispatches the pch_pic ISRC -- and thus our
+	 * to INTRNG and associates each with its EIOINTC vector (eiointc child
+	 * pointer), so eiointc_intr dispatches the pchpic ISRC -- and thus our
 	 * pre/post_ithread actually run to ack/re-arm (CLR) per interrupt.
 	 */
 	for (i = 0; i < sc->vec_count; i++) {
@@ -415,7 +416,7 @@ fail:
 		bus_release_resource(dev, SYS_RES_MEMORY, sc->mem_rid,
 		    sc->mem_res);
 	if (dev_set)
-		pch_pic_dev = NULL;
+		pchpic_dev = NULL;
 	if (mtx_ok)
 		mtx_destroy(&sc->mtx);
 	return (error);
@@ -423,12 +424,12 @@ fail:
 
 /* Map an interrupt (FDT or ACPI) to the EIOINTC ISRC for its vector. */
 static int
-pch_pic_map_intr(device_t dev, struct intr_map_data *data,
+pchpic_map_intr(device_t dev, struct intr_map_data *data,
     struct intr_irqsrc **isrcp)
 {
-	struct pch_pic_softc *sc;
-	struct eioic_softc *eioic;
-	u_int irq, eioic_vec;
+	struct pchpic_softc *sc;
+	struct eiointc_softc *eiointc;
+	u_int irq, eiointc_vec;
 
 	sc = device_get_softc(dev);
 
@@ -463,29 +464,29 @@ pch_pic_map_intr(device_t dev, struct intr_map_data *data,
 		return (ENOTSUP);
 	}
 
-	eioic_vec = sc->vec_base + irq;
+	eiointc_vec = sc->vec_base + irq;
 
 	/*
 	 * Return our own ISRC for this input, and associate it with the
-	 * EIOINTC vector so eioic_intr dispatches us (the child) instead of
+	 * EIOINTC vector so eiointc_intr dispatches us (the child) instead of
 	 * the EIOINTC's own ISRC.  This makes our pre/post_ithread run.
 	 */
-	eioic = eioic_get_softc();
-	if (eioic == NULL)
+	eiointc = eiointc_get_softc();
+	if (eiointc == NULL)
 		return (ENXIO);
-	if (eioic_vec >= eioic->vec_count)
+	if (eiointc_vec >= eiointc->vec_count)
 		return (EINVAL);
-	eioic->isrcs[eioic_vec].child = &sc->isrcs[irq].isrc;
+	eiointc->isrcs[eiointc_vec].child = &sc->isrcs[irq].isrc;
 
 	*isrcp = &sc->isrcs[irq].isrc;
 	return (0);
 }
 
 static void
-pch_pic_enable_intr(device_t dev, struct intr_irqsrc *isrc)
+pchpic_enable_intr(device_t dev, struct intr_irqsrc *isrc)
 {
-	struct pch_pic_softc *sc = device_get_softc(dev);
-	struct pch_pic_irqsrc *pisrc = (struct pch_pic_irqsrc *)isrc;
+	struct pchpic_softc *sc = device_get_softc(dev);
+	struct pchpic_irqsrc *pisrc = (struct pchpic_irqsrc *)isrc;
 	u_int irq = pisrc->irq;
 
 	if (irq >= sc->vec_count)
@@ -493,32 +494,32 @@ pch_pic_enable_intr(device_t dev, struct intr_irqsrc *isrc)
 
 	mtx_lock_spin(&sc->mtx);
 	/* Ack/re-arm + unmask so the source can fire. */
-	pch_pic_ack(sc, irq);
-	pch_pic_bit_clr(sc, PCH_PIC_MASK, irq);
+	pchpic_ack(sc, irq);
+	pchpic_bit_clr(sc, PCH_PIC_MASK, irq);
 	mtx_unlock_spin(&sc->mtx);
 }
 
 static void
-pch_pic_disable_intr(device_t dev, struct intr_irqsrc *isrc)
+pchpic_disable_intr(device_t dev, struct intr_irqsrc *isrc)
 {
-	struct pch_pic_softc *sc = device_get_softc(dev);
-	struct pch_pic_irqsrc *pisrc = (struct pch_pic_irqsrc *)isrc;
+	struct pchpic_softc *sc = device_get_softc(dev);
+	struct pchpic_irqsrc *pisrc = (struct pchpic_irqsrc *)isrc;
 	u_int irq = pisrc->irq;
 
 	if (irq >= sc->vec_count)
 		return;
 
 	mtx_lock_spin(&sc->mtx);
-	pch_pic_bit_set(sc, PCH_PIC_MASK, irq);
+	pchpic_bit_set(sc, PCH_PIC_MASK, irq);
 	mtx_unlock_spin(&sc->mtx);
 }
 
 static int
-pch_pic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
+pchpic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
     struct resource *res, struct intr_map_data *data)
 {
-	struct pch_pic_softc *sc = device_get_softc(dev);
-	struct pch_pic_irqsrc *pisrc = (struct pch_pic_irqsrc *)isrc;
+	struct pchpic_softc *sc = device_get_softc(dev);
+	struct pchpic_irqsrc *pisrc = (struct pchpic_irqsrc *)isrc;
 	bool edge = false, pol_low = false;
 	u_int irq;
 
@@ -571,34 +572,34 @@ pch_pic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
 
 	/* Configure edge/level and polarity for this input. */
 	if (edge)
-		pch_pic_bit_set(sc, PCH_PIC_EDGE, irq);
+		pchpic_bit_set(sc, PCH_PIC_EDGE, irq);
 	else
-		pch_pic_bit_clr(sc, PCH_PIC_EDGE, irq);
+		pchpic_bit_clr(sc, PCH_PIC_EDGE, irq);
 	if (pol_low)
-		pch_pic_bit_set(sc, PCH_PIC_POL, irq);
+		pchpic_bit_set(sc, PCH_PIC_POL, irq);
 	else
-		pch_pic_bit_clr(sc, PCH_PIC_POL, irq);
+		pchpic_bit_clr(sc, PCH_PIC_POL, irq);
 
 	mtx_unlock_spin(&sc->mtx);
 	return (0);
 }
 
 static void
-pch_pic_deferred_unmask(void *arg)
+pchpic_deferred_unmask(void *arg)
 {
-	struct pch_pic_irqsrc *pisrc = arg;
-	struct pch_pic_softc *sc = device_get_softc(pch_pic_dev);
+	struct pchpic_irqsrc *pisrc = arg;
+	struct pchpic_softc *sc = device_get_softc(pchpic_dev);
 
 	mtx_lock_spin(&sc->mtx);
-	pch_pic_bit_clr(sc, PCH_PIC_MASK, pisrc->irq);
+	pchpic_bit_clr(sc, PCH_PIC_MASK, pisrc->irq);
 	mtx_unlock_spin(&sc->mtx);
 }
 
 static void
-pch_pic_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
+pchpic_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
-	struct pch_pic_softc *sc = device_get_softc(dev);
-	struct pch_pic_irqsrc *pisrc = (struct pch_pic_irqsrc *)isrc;
+	struct pchpic_softc *sc = device_get_softc(dev);
+	struct pchpic_irqsrc *pisrc = (struct pchpic_irqsrc *)isrc;
 	sbintime_t now;
 
 	now = getsbinuptime();
@@ -614,16 +615,16 @@ pch_pic_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
 	}
 	pisrc->storm_throttled = (pisrc->storm_refire >= PCH_PIC_STORM_LIMIT);
 	/* Ack/re-arm (CLR) while masked. */
-	pch_pic_bit_set(sc, PCH_PIC_MASK, pisrc->irq);
-	pch_pic_ack(sc, pisrc->irq);
+	pchpic_bit_set(sc, PCH_PIC_MASK, pisrc->irq);
+	pchpic_ack(sc, pisrc->irq);
 	mtx_unlock_spin(&sc->mtx);
 }
 
 static void
-pch_pic_post_ithread(device_t dev, struct intr_irqsrc *isrc)
+pchpic_post_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
-	struct pch_pic_softc *sc = device_get_softc(dev);
-	struct pch_pic_irqsrc *pisrc = (struct pch_pic_irqsrc *)isrc;
+	struct pchpic_softc *sc = device_get_softc(dev);
+	struct pchpic_irqsrc *pisrc = (struct pchpic_irqsrc *)isrc;
 
 	mtx_lock_spin(&sc->mtx);
 	pisrc->storm_last_post = getsbinuptime();
@@ -632,60 +633,60 @@ pch_pic_post_ithread(device_t dev, struct intr_irqsrc *isrc)
 		 * unmask->refire storm while still letting real interrupts
 		 * (e.g. OHCI WDH) through every PCH_PIC_STORM_COOLDOWN. */
 		callout_reset_sbt(&pisrc->storm_unmask_co,
-		    PCH_PIC_STORM_COOLDOWN, 0, pch_pic_deferred_unmask, pisrc,
+		    PCH_PIC_STORM_COOLDOWN, 0, pchpic_deferred_unmask, pisrc,
 		    C_DIRECT_EXEC);
 	} else {
 		/* Unmask immediately: normal input. */
-		pch_pic_bit_clr(sc, PCH_PIC_MASK, pisrc->irq);
+		pchpic_bit_clr(sc, PCH_PIC_MASK, pisrc->irq);
 	}
 	mtx_unlock_spin(&sc->mtx);
 }
 
 static void
-pch_pic_post_filter(device_t dev, struct intr_irqsrc *isrc)
+pchpic_post_filter(device_t dev, struct intr_irqsrc *isrc)
 {
 
-	pch_pic_post_ithread(dev, isrc);
+	pchpic_post_ithread(dev, isrc);
 }
 
 static int
-pch_pic_bind_intr(device_t dev, struct intr_irqsrc *isrc)
+pchpic_bind_intr(device_t dev, struct intr_irqsrc *isrc)
 {
-	struct pch_pic_softc *sc = device_get_softc(dev);
-	struct eioic_softc *parent = eioic_get_softc();
+	struct pchpic_softc *sc = device_get_softc(dev);
+	struct eiointc_softc *parent = eiointc_get_softc();
 
 	if (parent == NULL)
 		return (ENXIO);
 	return (eiointc_bind_vector(parent->dev,
-	    sc->vec_base + ((struct pch_pic_irqsrc *)isrc)->irq, isrc));
+	    sc->vec_base + ((struct pchpic_irqsrc *)isrc)->irq, isrc));
 }
 
-static device_method_t pch_pic_methods[] = {
-	DEVMETHOD(device_probe,		pch_pic_probe),
-	DEVMETHOD(device_attach,	pch_pic_attach),
+static device_method_t pchpic_methods[] = {
+	DEVMETHOD(device_probe,		pchpic_probe),
+	DEVMETHOD(device_attach,	pchpic_attach),
 
-	DEVMETHOD(pic_bind_intr,	pch_pic_bind_intr),
-	DEVMETHOD(pic_disable_intr,	pch_pic_disable_intr),
-	DEVMETHOD(pic_enable_intr,	pch_pic_enable_intr),
-	DEVMETHOD(pic_map_intr,		pch_pic_map_intr),
-	DEVMETHOD(pic_setup_intr,	pch_pic_setup_intr),
-	DEVMETHOD(pic_pre_ithread,	pch_pic_pre_ithread),
-	DEVMETHOD(pic_post_ithread,	pch_pic_post_ithread),
-	DEVMETHOD(pic_post_filter,	pch_pic_post_filter),
+	DEVMETHOD(pic_bind_intr,	pchpic_bind_intr),
+	DEVMETHOD(pic_disable_intr,	pchpic_disable_intr),
+	DEVMETHOD(pic_enable_intr,	pchpic_enable_intr),
+	DEVMETHOD(pic_map_intr,		pchpic_map_intr),
+	DEVMETHOD(pic_setup_intr,	pchpic_setup_intr),
+	DEVMETHOD(pic_pre_ithread,	pchpic_pre_ithread),
+	DEVMETHOD(pic_post_ithread,	pchpic_post_ithread),
+	DEVMETHOD(pic_post_filter,	pchpic_post_filter),
 
 	DEVMETHOD_END
 };
 
-static driver_t pch_pic_driver = {
-	"pch_pic",
-	pch_pic_methods,
-	sizeof(struct pch_pic_softc),
+static driver_t pchpic_driver = {
+	"pchpic",
+	pchpic_methods,
+	sizeof(struct pchpic_softc),
 };
 
 #ifdef FDT
-EARLY_DRIVER_MODULE(pch_pic, simplebus, pch_pic_driver, 0, 0,
+EARLY_DRIVER_MODULE(pchpic, simplebus, pchpic_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);
 #endif
 /* Also register on nexus for direct instantiation on ACPI systems. */
-EARLY_DRIVER_MODULE(pch_pic, nexus, pch_pic_driver, 0, 0,
+EARLY_DRIVER_MODULE(pchpic, nexus, pchpic_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);

@@ -160,7 +160,7 @@ nexus_attach(device_t dev)
 
 	/*
 	 * Firmware-agnostic direct children.  The timer needs its IRQ_TI
-	 * ISRC via cpuic_setup_cpu_intr().
+	 * ISRC via cpuintc_setup_cpu_intr().
 	 */
 	nexus_add_child(dev, 5, "timer", 0);
 	nexus_add_child(dev, 6, "rcons", 0);
@@ -241,7 +241,7 @@ nexus_alloc_resource(device_t bus, device_t child, int type, int rid,
 #ifdef FDT
 			if (type == SYS_RES_IRQ) {
 				uint8_t intpin = pci_get_intpin(child);
-				intptr_t xref = pch_pic_get_xref();
+				intptr_t xref = pchpic_get_xref();
 				if (intpin != 0 && xref != 0) {
 					u_int pch_irq = 16 + ((intpin - 1 +
 					    pci_get_slot(child)) % 4);
@@ -572,27 +572,47 @@ nexus_acpi_attach(device_t dev)
 
 	/*
 	 * On ACPI systems (no FDT) the interrupt controllers have no
-	 * device-tree nodes, so instantiate them directly here: cpuic
-	 * (CPU-local), eioic (Extended I/O), and pch_pic (the platform PIC
+	 * device-tree nodes, so instantiate them directly here: cpuintc
+	 * (CPU-local), eiointc (Extended I/O), and pchpic (the platform PIC
 	 * that owns the GSI space and routes device interrupts to the
 	 * EIOINTC).
 	 */
-	nexus_add_child(dev, 0, "cpuic", 0);
-	nexus_add_child(dev, 1, "eioic", 0);
-	nexus_add_child(dev, 2, "pch_pic", 0);
-	nexus_add_child(dev, 3, "pch_msi", 0);
-	nexus_add_child(dev, 4, "acpi", 0);
+	nexus_add_child(dev, 0, "cpuintc", 0);
+	nexus_add_child(dev, 1, "eiointc", 0);
+	nexus_add_child(dev, 2, "pchpic", 0);
+	nexus_add_child(dev, 3, "pchmsi", 0);
+	nexus_add_child(dev, 4, "liointc", 0);
+	nexus_add_child(dev, 5, "acpi", 0);
 	nexus_irq_is_gsi = true;
 	return (nexus_attach(dev));
+}
+
+/*
+ * Pick the controller that owns a GSI, the analogue of Linux's
+ * lpic_get_gsi_domain_id(): GSI 16 and up are the legacy CPU sources handled
+ * by the LIOINTC, everything else goes to the PCH-PIC.  The MADT LIO_PIC
+ * entry is checked because not every machine has one; without it there is
+ * no controller to route those GSIs to.
+ */
+static intptr_t
+nexus_acpi_gsi_xref(u_int irq)
+{
+
+	if (irq >= GSI_MIN_CPU_IRQ &&
+	    irq < GSI_MIN_CPU_IRQ + LOONGSON_LIO_IRQ_COUNT &&
+	    loongarch_acpi_lio_pic_info(NULL, NULL, NULL, NULL))
+		return (ACPI_LIO_XREF);
+
+	return (ACPI_INTR_XREF);
 }
 
 /*
  * ACPI interrupt mapping.  Each device GSI (global system interrupt) from
  * ACPI _CRS/_PRT is wrapped in an intr_map_data_acpi and recorded in the
  * INTRNG irq_map[] table via intr_map_irq(), which returns the resource id.
- * Device GSIs are routed through the PCH-PIC, the controller that owns the
- * GSI space (ACPI_INTR_XREF); pch_pic_map_intr later resolves the GSI to an
- * EIOINTC ISRC when the resource is activated.
+ * The GSI range selects the controller (see nexus_acpi_gsi_xref()); its
+ * map_intr method later resolves the GSI to an ISRC when the resource is
+ * activated.
  */
 static int
 nexus_acpi_map_intr(device_t bus, device_t dev, u_int irq, int trig, int pol)
@@ -605,7 +625,7 @@ nexus_acpi_map_intr(device_t bus, device_t dev, u_int irq, int trig, int pol)
 	acpi_data->pol = pol;
 	acpi_data->trig = trig;
 
-	return (intr_map_irq(NULL, ACPI_INTR_XREF,
+	return (intr_map_irq(NULL, nexus_acpi_gsi_xref(irq),
 	    (struct intr_map_data *)acpi_data));
 }
 #endif

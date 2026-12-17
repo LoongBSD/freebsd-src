@@ -163,7 +163,7 @@ release_aps(void *dummy __unused)
 		return;
 
 	/* Setup the IPI handler */
-	cpuic_setup_ipi(ipi_handler);
+	cpuintc_setup_ipi(ipi_handler);
 
 	/* Enable all IPI vectors in the IOCSR IPI controller. */
 	iocsr_write32(0xffffffff, LOONGARCH_IOCSR_IPI_EN);
@@ -230,8 +230,8 @@ init_secondary(uint32_t cpuid)
 
 	/*
 	 * Enable IOCSR IPI delivery; ECFG unmasking of the IRQ_IPI line is
-	 * done by cpuic_init_secondary() below (it enables any IRQ with a
-	 * registered handler, and cpuic_setup_ipi registered the filter).
+	 * done by cpuintc_init_secondary() below (it enables any IRQ with a
+	 * registered handler, and cpuintc_setup_ipi registered the filter).
 	 */
 	iocsr_write32(0xffffffff, LOONGARCH_IOCSR_IPI_EN);
 
@@ -839,13 +839,14 @@ cpu_mp_start(void)
 	/*
 	 * On ACPI/3A6000: enable all IOCSR IPI vectors and the extended I/O
 	 * interrupt controller before waking the APs.  Firmware on QEMU leaves
-	 * these enabled (and its FDT eioic driver attaches), but on 3A6000 they
-	 * are masked and the eioic driver never attaches, so do it here.
+	 * these enabled (and its FDT eiointc driver attaches), but on 3A6000
+	 * they are masked and the eiointc driver never attaches, so do it
+	 * here.
 	 */
 	iocsr_write32(0xffffffff, LOONGARCH_IOCSR_IPI_EN);
 	/*
 	 * EXTIOI was already enabled + the EIOINTC router programmed once
-	 * in eioic_attach() (BUS_PASS_INTERRUPT, before device probe).
+	 * in eiointc_attach() (BUS_PASS_INTERRUPT, before device probe).
 	 * Do NOT re-enable here: eiointc_enable_extioi() resets the global
 	 * ROUTE to 0, creating a window where all device interrupts are
 	 * dropped.  eiointc_enable() is called only on the first CPU of

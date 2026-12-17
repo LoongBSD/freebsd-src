@@ -18,6 +18,7 @@
 
 #include <sys/cdefs.h>
 
+#include "opt_acpi.h"
 #include "opt_platform.h"
 
 #include <sys/param.h>
@@ -34,6 +35,7 @@
 #include <sys/rman.h>
 #include <sys/interrupt.h>
 
+#include <machine/cpu.h>
 #include <machine/intr.h>
 #include <machine/cpufunc.h>
 #include <machine/loongarchreg.h>
@@ -46,41 +48,41 @@
 #endif
 
 #include "pic_if.h"
-#include "eioic.h"
+#include "eiointc.h"
 
 #define	VEC_REG_COUNT		4
 #define	VEC_COUNT_PER_REG	64
 #define	VEC_COUNT		(VEC_REG_COUNT * VEC_COUNT_PER_REG)
 
 /*
- * Sentinel xref used when eioic is directly instantiated (ACPI, no FDT
+ * Sentinel xref used when eiointc is directly instantiated (ACPI, no FDT
  * node).
  */
-#define	EIOIC_INTR_XREF		((intptr_t)2)
+#define	EIOINTC_INTR_XREF		((intptr_t)2)
 
 /* ANY_Send: data[63:32], wait[31], byte inhibit[30:27], CPU[25:16]. */
-#define	EIOIC_ANY_SEND		0x1158
-#define	EIOIC_CORES_PER_NODE	4
+#define	EIOINTC_ANY_SEND		0x1158
+#define	EIOINTC_CORES_PER_NODE	4
 
 static void
-eioic_node_write(u_int node, u_int reg, uint32_t data, u_int inhibit)
+eiointc_node_write(u_int node, u_int reg, uint32_t data, u_int inhibit)
 {
 	uint64_t command;
 
 	command = ((uint64_t)data << 32) | (1ULL << 31) |
 	    ((uint64_t)inhibit << 27) |
-	    ((uint64_t)(node * EIOIC_CORES_PER_NODE) << 16) | reg;
-	iocsr_write64(command, EIOIC_ANY_SEND);
+	    ((uint64_t)(node * EIOINTC_CORES_PER_NODE) << 16) | reg;
+	iocsr_write64(command, EIOINTC_ANY_SEND);
 }
 
-static device_t eioic_dev;	/* single-instance guard */
+static device_t eiointc_dev;	/* single-instance guard */
 
-struct eioic_softc *
-eioic_get_softc(void)
+struct eiointc_softc *
+eiointc_get_softc(void)
 {
 	device_t d;
 
-	d = devclass_get_device(devclass_find("eioic"), 0);
+	d = devclass_get_device(devclass_find("eiointc"), 0);
 	return (d == NULL ? NULL : device_get_softc(d));
 }
 
@@ -94,19 +96,66 @@ eiointc_enable_extioi(void)
 	iocsr_write64(misc, LOONGARCH_IOCSR_MISC_FUNC);
 }
 
+/*
+ * IP map words: one byte per 32-vector group holds an interrupt-pin
+ * bitmap (BIT(pin - HWI0)).  A single-pin setup sends every group to one
+ * pin; the four-pin setup spreads the four 64-vector blocks over
+ * HWI0..HWI3, so each pin reports on its own ISR register.
+ */
 static void
-eioic_init_router(int vec_count)
+eiointc_ipmap_words(struct eiointc_softc *sc, uint32_t *ipmap)
+{
+	u_int g, gi, ngroups, pin;
+	uint32_t bit;
+
+	ngroups = sc->vec_count / 32;
+	for (gi = 0; gi < ngroups / 4; gi++) {
+		ipmap[gi] = 0;
+		for (g = 0; g < 4; g++) {
+			pin = sc->nip == 1 ? 0 : (gi * 4 + g) / 2;
+			bit = 1U << (sc->hwi_base - IRQ_HWI0 + pin);
+			ipmap[gi] |= bit << (g * 8);
+		}
+	}
+}
+
+static bool
+eiointc_multipin(void)
+{
+	int val;
+
+	val = -1;
+	TUNABLE_INT_FETCH("hw.loongarch.eiointc.multipin", &val);
+	if (val >= 0)
+		return (val != 0);
+
+#ifdef DEV_ACPI
+	/* Four pins means HWI0..HWI3, and a LIOINTC cascades on HWI0. */
+	if (loongarch_acpi_lio_pic_info(NULL, NULL, NULL, NULL))
+		return (false);
+#endif
+
+	/*
+	 * Spreading the vectors over four pins only shortens the ISR read
+	 * from four registers to one, which pays off where an IOCSR access
+	 * traps (guest of a hypervisor).  Bare metal keeps one pin.
+	 */
+	return ((cpu_desc[0].cpuinfo.options & LOONGARCH_CPU_HYPERVISOR) != 0);
+}
+
+static void
+eiointc_init_router(struct eiointc_softc *sc)
 {
 	int i, ngroups;
-	uint32_t bit, data;
+	uint32_t bit, data, ipmap[2];
 
-	ngroups = vec_count / 32;
+	ngroups = sc->vec_count / 32;
 
 	/*
 	 * The previous code wrote 0 to NODEMAP and ROUTE, which selects
 	 * no node / no core -- so every device interrupt was dropped before
 	 * reaching a CPU and nothing via the EIOINTC ever fired (timer/IPI
-	 * use the cpuic directly).  QEMU happened to ignore the empty ROUTE;
+	 * use the cpuintc directly).  QEMU happened to ignore the empty ROUTE;
 	 * real 3A6000 does not.
 	 */
 
@@ -116,14 +165,13 @@ eioic_init_router(int vec_count)
 		    LOONGARCH_IOCSR_EXTIOI_NODEMAP_BASE + i * 4);
 
 	/*
-	 * IP map: route every group to the EIOINTC's CPU line.  We chain on
-	 * HWI1 (ESTAT bit 3); INT_HWI0 is ESTAT bit 2, so the IP bit is
-	 * BIT(3 - 2) = BIT(1) = 0x02, replicated across the 4 byte fields.
+	 * IP map: which CPU interrupt pin each 32-vector group reports on.
+	 * Single-pin mode routes every group to HWI1; multi-pin mode uses
+	 * the four pins the hardware provides (IP0..IP3 == HWI0..HWI3).
 	 */
-	bit = (1u << 1);
-	data = bit | (bit << 8) | (bit << 16) | (bit << 24);
+	eiointc_ipmap_words(sc, ipmap);
 	for (i = 0; i < ngroups / 4; i++)
-		iocsr_write32(data,
+		iocsr_write32(ipmap[i],
 		    LOONGARCH_IOCSR_EXTIOI_IPMAP_BASE + i * 4);
 
 	/*
@@ -133,7 +181,7 @@ eioic_init_router(int vec_count)
 	 */
 	bit = (1u << 0);
 	data = bit | (bit << 8) | (bit << 16) | (bit << 24);
-	for (i = 0; i < vec_count / 4; i++)
+	for (i = 0; i < sc->vec_count / 4; i++)
 		iocsr_write32(data,
 		    LOONGARCH_IOCSR_EXTIOI_ROUTE_BASE + i * 4);
 
@@ -155,13 +203,13 @@ eioic_init_router(int vec_count)
 
 /* Caller holds the controller lock. */
 static void
-eioic_write_enable(struct eioic_softc *sc, u_int group)
+eiointc_write_enable(struct eiointc_softc *sc, u_int group)
 {
 	u_int node;
 
 	for (node = 0; node < 16; node++) {
 		if ((sc->nodes & (1U << node)) != 0)
-			eioic_node_write(node,
+			eiointc_node_write(node,
 			    LOONGARCH_IOCSR_EXTIOI_EN_BASE + group * 4,
 			    sc->enabled[group], 0);
 	}
@@ -170,35 +218,35 @@ eioic_write_enable(struct eioic_softc *sc, u_int group)
 void
 eiointc_enable_vector(device_t dev, u_int vector)
 {
-	struct eioic_softc *sc = device_get_softc(dev);
+	struct eiointc_softc *sc = device_get_softc(dev);
 
 	if (vector >= sc->vec_count)
 		return;
 	mtx_lock_spin(&sc->mtx);
 	sc->enabled[vector / 32] |= 1U << (vector % 32);
-	eioic_write_enable(sc, vector / 32);
+	eiointc_write_enable(sc, vector / 32);
 	mtx_unlock_spin(&sc->mtx);
 }
 
 void
 eiointc_disable_vector(device_t dev, u_int vector)
 {
-	struct eioic_softc *sc = device_get_softc(dev);
+	struct eiointc_softc *sc = device_get_softc(dev);
 
 	if (vector >= sc->vec_count)
 		return;
 	mtx_lock_spin(&sc->mtx);
 	sc->enabled[vector / 32] &= ~(1U << (vector % 32));
-	eioic_write_enable(sc, vector / 32);
+	eiointc_write_enable(sc, vector / 32);
 	mtx_unlock_spin(&sc->mtx);
 }
 
 int
 eiointc_bind_vector(device_t dev, u_int vector, struct intr_irqsrc *isrc)
 {
-	struct eioic_softc *sc = device_get_softc(dev);
+	struct eiointc_softc *sc = device_get_softc(dev);
 	cpuset_t eligible;
-	uint32_t enabled, route;
+	uint32_t enabled, ipmap[2], route;
 	u_int cpu, hwid, node, target, shift, i;
 
 	if (vector >= sc->vec_count)
@@ -215,74 +263,83 @@ eiointc_bind_vector(device_t dev, u_int vector, struct intr_irqsrc *isrc)
 	if (pcpu_find(cpu) == NULL)
 		return (EINVAL);
 	hwid = cpu;
-	target = hwid / EIOIC_CORES_PER_NODE;
+	target = hwid / EIOINTC_CORES_PER_NODE;
 	if (target >= 16)
 		return (EINVAL);
 
 	mtx_lock_spin(&sc->mtx);
 	if ((sc->nodes & (1U << target)) == 0) {
 		/* Initialize a new node without resetting the live router. */
+		eiointc_ipmap_words(sc, ipmap);
 		for (i = 0; i < 8; i++) {
-			eioic_node_write(target,
+			eiointc_node_write(target,
 			    LOONGARCH_IOCSR_EXTIOI_NODEMAP_BASE + i * 4,
 			    (1U << (2 * i)) | (1U << (2 * i + 17)), 0);
-			eioic_node_write(target,
+			eiointc_node_write(target,
 			    LOONGARCH_IOCSR_EXTIOI_EN_BASE + i * 4, 0, 0);
-			eioic_node_write(target,
+			eiointc_node_write(target,
 			    LOONGARCH_IOCSR_EXTIOI_BOUNCE_BASE + i * 4, 0, 0);
 		}
 		for (i = 0; i < 2; i++)
-			eioic_node_write(target,
+			eiointc_node_write(target,
 			    LOONGARCH_IOCSR_EXTIOI_IPMAP_BASE + i * 4,
-			    0x02020202, 0);
+			    ipmap[i], 0);
 		/* Existing vectors still belong to the boot node. */
 		for (i = 0; i < sc->vec_count / 4; i++)
-			eioic_node_write(target,
+			eiointc_node_write(target,
 			    LOONGARCH_IOCSR_EXTIOI_ROUTE_BASE + i * 4,
 			    ((target << 4) | 1U) * 0x01010101U, 0);
 		sc->nodes |= 1U << target;
 		for (i = 0; i < 8; i++)
-			eioic_write_enable(sc, i);
+			eiointc_write_enable(sc, i);
 	}
 	enabled = sc->enabled[vector / 32];
 	sc->enabled[vector / 32] &= ~(1U << (vector % 32));
-	eioic_write_enable(sc, vector / 32);
+	eiointc_write_enable(sc, vector / 32);
 	shift = (vector % 4) * 8;
 	for (node = 0; node < 16; node++) {
 		if ((sc->nodes & (1U << node)) == 0)
 			continue;
 		route = ((node == 0 ? target : node) << 4) |
-		    (1U << (hwid % EIOIC_CORES_PER_NODE));
-		eioic_node_write(node,
+		    (1U << (hwid % EIOINTC_CORES_PER_NODE));
+		eiointc_node_write(node,
 		    LOONGARCH_IOCSR_EXTIOI_ROUTE_BASE + (vector & ~3U),
 		    route << shift, 0xf ^ (1U << (vector % 4)));
 	}
 	sc->enabled[vector / 32] = enabled;
-	eioic_write_enable(sc, vector / 32);
+	eiointc_write_enable(sc, vector / 32);
 	CPU_SETOF(cpu, &isrc->isrc_cpu);
 	mtx_unlock_spin(&sc->mtx);
 	return (0);
 }
 
 static int
-eioic_bind_intr(device_t dev, struct intr_irqsrc *isrc)
+eiointc_bind_intr(device_t dev, struct intr_irqsrc *isrc)
 {
 
 	return (eiointc_bind_vector(dev,
-	    ((struct eioic_irqsrc *)isrc)->vec, isrc));
+	    ((struct eiointc_irqsrc *)isrc)->vec, isrc));
 }
 
 static int
-eioic_intr(void *arg)
+eiointc_intr(void *arg)
 {
-	struct eioic_softc *sc = arg;
+	struct eiointc_ip *ip = arg;
+	struct eiointc_softc *sc = ip->sc;
 	struct trapframe *tf;
-	int i, bit;
+	int i, first, last, bit;
 	uint64_t isr;
 
 	tf = curthread->td_intr_frame;
 
-	for (i = 0; i < VEC_REG_COUNT; i++) {
+	/*
+	 * A single-pin filter scans all four ISR registers (64 vectors
+	 * each); a multi-pin filter only scans the one its pin reports.
+	 */
+	first = ip->reg == EIOINTC_IP_ALL ? 0 : (int)ip->reg;
+	last = ip->reg == EIOINTC_IP_ALL ? VEC_REG_COUNT : (int)ip->reg + 1;
+
+	for (i = first; i < last; i++) {
 		isr = iocsr_read64(
 		    LOONGARCH_IOCSR_EXTIOI_ISR_BASE + (i << 3));
 		if (!isr)
@@ -311,7 +368,7 @@ eioic_intr(void *arg)
 			 * above consumes the edge for MSI sources (nvme,
 			 * XHCI, re0); a new MSI sets a fresh ISR bit on the
 			 * next pass.  Level-triggered INTx (OHCI/EHCI via
-			 * pch_pic) is masked/re-armed at the PCH-PIC child
+			 * pchpic) is masked/re-armed at the PCH-PIC child
 			 * (pre/post_ithread CLR), not here, so the EIOINTC
 			 * vector stays enabled.
 			 */
@@ -337,13 +394,13 @@ eioic_intr(void *arg)
 }
 
 static int
-eioic_probe(device_t dev)
+eiointc_probe(device_t dev)
 {
 
 	/*
 	 * Two paths.  FDT (ofwbus) node: used only when ACPI is absent (FDT
 	 * fallback) -- otherwise ofwbus duplicates the nexus (ACPI) instance.
-	 * nexus/ACPI direct child (no OFW node): match by name "eioic".
+	 * nexus/ACPI direct child (no OFW node): match by name "eiointc".
 	 */
 #ifdef FDT
 	if (ofw_bus_get_node(dev) != -1) {
@@ -355,34 +412,37 @@ eioic_probe(device_t dev)
 	} else
 #endif
 	{
-		if (strcmp(device_get_name(dev), "eioic") != 0)
+		if (strcmp(device_get_name(dev), "eiointc") != 0)
 			return (ENXIO);
 	}
 
-	device_set_desc(dev, "LoongArch Extended I/O Interrupt Controller");
+	device_set_desc(dev, "Loongson Extended I/O Interrupt Controller");
 	return (BUS_PROBE_DEFAULT);
 }
 
 static int
-eioic_attach(device_t dev)
+eiointc_attach(device_t dev)
 {
-	struct eioic_softc *sc;
-	struct eioic_irqsrc *isrcs;
+	struct eiointc_softc *sc;
+	struct eiointc_irqsrc *isrcs;
 	const char *name;
 #ifdef FDT
 	phandle_t node;
 #endif
 	intptr_t xref;
+	u_int i;
 	int irq, error, registered;
 	bool dev_set, mtx_ok;
+
+	i = 0;
 
 	/*
 	 * Single instance: the FDT and direct/nexus paths must not both
 	 * attach.
 	 */
-	if (eioic_dev != NULL)
+	if (eiointc_dev != NULL)
 		return (ENXIO);
-	eioic_dev = dev;
+	eiointc_dev = dev;
 	dev_set = true;
 
 	sc = device_get_softc(dev);
@@ -391,9 +451,19 @@ eioic_attach(device_t dev)
 	mtx_ok = true;
 
 	sc->vec_count = VEC_COUNT;
+	if (eiointc_multipin()) {
+		/* IPMAP carries a 4-bit pin bitmap: IP0..IP3 == HWI0..HWI3. */
+		sc->hwi_base = IRQ_HWI0;
+		sc->nip = EIOINTC_MAX_IP;
+	} else {
+		sc->hwi_base = IRQ_HWI1;
+		sc->nip = 1;
+	}
+	device_printf(dev, "%u pin(s), first HWI%u\n", sc->nip,
+	    sc->hwi_base - IRQ_HWI0);
 
 	eiointc_enable_extioi();
-	eioic_init_router(sc->vec_count);
+	eiointc_init_router(sc);
 	sc->nodes = 1;
 	for (irq = 0; irq < nitems(sc->enabled); irq++)
 		sc->enabled[irq] = UINT32_MAX;
@@ -416,9 +486,9 @@ eioic_attach(device_t dev)
 	 * nexus child has none, so use a fixed sentinel xref. */
 #ifdef FDT
 	node = ofw_bus_get_node(dev);
-	xref = (node > 0) ? OF_xref_from_node(node) : EIOIC_INTR_XREF;
+	xref = (node > 0) ? OF_xref_from_node(node) : EIOINTC_INTR_XREF;
 #else
-	xref = EIOIC_INTR_XREF;
+	xref = EIOINTC_INTR_XREF;
 #endif
 	if (intr_pic_register(dev, xref) == NULL) {
 		device_printf(dev, "Cannot register PIC\n");
@@ -427,19 +497,24 @@ eioic_attach(device_t dev)
 	}
 
 	/*
-	 * Register our dispatch filter on the cpuic HWI1 ISRC (the EIOINTC is
-	 * chained to ESTAT bit 3 via the IPMAP).  We register through the
-	 * cpuic driver helper because the FDT-to-INTRNG-IRQ resource path
-	 * through nexus is not wired for ofwbus/simplebus children, so
-	 * bus_setup_intr cannot resolve the HWI1 line to a cpuic ISRC yet.
+	 * Register our dispatch filter on the cpuintc HWI ISRC(s) the IPMAP
+	 * routes to.  We register through the cpuintc driver helper because the
+	 * FDT-to-INTRNG-IRQ resource path through nexus is not wired for
+	 * ofwbus/simplebus children, so bus_setup_intr cannot resolve the HWI
+	 * line to a cpuintc ISRC yet.
 	 */
-	error = cpuic_setup_cpu_intr(device_get_nameunit(dev),
-	    eioic_intr, NULL, sc, IRQ_HWI1, INTR_TYPE_MISC | INTR_MPSAFE,
-	    &sc->intrhand);
-	if (error) {
-		device_printf(dev, "could not setup irq handler: %d\n",
-		    error);
-		goto fail;
+	for (i = 0; i < sc->nip; i++) {
+		sc->ips[i].sc = sc;
+		sc->ips[i].reg = sc->nip == 1 ? EIOINTC_IP_ALL : i;
+		error = cpuintc_setup_cpu_intr(device_get_nameunit(dev),
+		    eiointc_intr, NULL, &sc->ips[i], sc->hwi_base + i,
+		    INTR_TYPE_MISC | INTR_MPSAFE, &sc->intrhand[i]);
+		if (error) {
+			device_printf(dev,
+			    "could not setup irq handler %u: %d\n",
+			    sc->hwi_base + i, error);
+			goto fail;
+		}
 	}
 
 #ifdef FDT
@@ -449,38 +524,44 @@ eioic_attach(device_t dev)
 	return (0);
 
 fail:
+	while (i > 0) {
+		if (sc->intrhand[--i] != NULL) {
+			intr_event_remove_handler(sc->intrhand[i]);
+			sc->intrhand[i] = NULL;
+		}
+	}
 	while (registered > 0)
 		intr_isrc_deregister(&sc->isrcs[--registered].isrc);
 	if (dev_set)
-		eioic_dev = NULL;
+		eiointc_dev = NULL;
 	if (mtx_ok)
 		mtx_destroy(&sc->mtx);
 	return (error);
 }
 
 static void
-eioic_disable_intr(device_t dev, struct intr_irqsrc *isrc)
+eiointc_disable_intr(device_t dev, struct intr_irqsrc *isrc)
 {
 
 	eiointc_disable_vector(dev,
-	    ((struct eioic_irqsrc *)isrc)->vec);
+	    ((struct eiointc_irqsrc *)isrc)->vec);
 }
 
 static void
-eioic_enable_intr(device_t dev, struct intr_irqsrc *isrc)
+eiointc_enable_intr(device_t dev, struct intr_irqsrc *isrc)
 {
 
 	eiointc_enable_vector(dev,
-	    ((struct eioic_irqsrc *)isrc)->vec);
+	    ((struct eiointc_irqsrc *)isrc)->vec);
 }
 
 static int
-eioic_map_intr(device_t dev, struct intr_map_data *data,
+eiointc_map_intr(device_t dev, struct intr_map_data *data,
     struct intr_irqsrc **isrcp)
 {
 #ifdef FDT
 	struct intr_map_data_fdt *daf;
-	struct eioic_softc *sc;
+	struct eiointc_softc *sc;
 	u_int vec;
 
 	sc = device_get_softc(dev);
@@ -504,7 +585,7 @@ eioic_map_intr(device_t dev, struct intr_map_data *data,
 }
 
 static int
-eioic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
+eiointc_setup_intr(device_t dev, struct intr_irqsrc *isrc,
     struct resource *res, struct intr_map_data *data)
 {
 
@@ -512,27 +593,27 @@ eioic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
 }
 
 static void
-eioic_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
+eiointc_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
 	/*
-	 * No mask.  The ISR clear in eioic_intr() consumes the edge; new MSIs
+	 * No mask.  The ISR clear in eiointc_intr() consumes the edge; new MSIs
 	 * during ithread processing set a fresh ISR bit and are delivered on
-	 * the next HWI1 pass.
+	 * the next pass.
 	 */
 }
 
 static void
-eioic_post_ithread(device_t dev, struct intr_irqsrc *isrc)
+eiointc_post_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
 
-	eioic_enable_intr(dev, isrc);
+	eiointc_enable_intr(dev, isrc);
 }
 
 static void
-eioic_post_filter(device_t dev, struct intr_irqsrc *isrc)
+eiointc_post_filter(device_t dev, struct intr_irqsrc *isrc)
 {
 
-	eioic_enable_intr(dev, isrc);
+	eiointc_enable_intr(dev, isrc);
 }
 
 void
@@ -540,41 +621,41 @@ eiointc_init_cpu(void)
 {
 	/*
 	 * APs don't touch the EIOINTC.  EXTIOI was enabled + the router
-	 * programmed once in eioic_attach() (the BSP, before device probe).
+	 * programmed once in eiointc_attach() (the BSP, before device probe).
 	 * Re-enabling EXTIOI on an AP resets the global ROUTE to 0 (dropping
 	 * all device interrupts).  eiointc_enable() + eiointc_router_init()
 	 * are called only on the first CPU of each node; other CPUs just
-	 * enable the ECFG pin (done by cpuic_init_secondary()).
+	 * enable the ECFG pin (done by cpuintc_init_secondary()).
 	 */
 }
 
-static device_method_t eioic_methods[] = {
-	DEVMETHOD(device_probe,		eioic_probe),
-	DEVMETHOD(device_attach,	eioic_attach),
+static device_method_t eiointc_methods[] = {
+	DEVMETHOD(device_probe,		eiointc_probe),
+	DEVMETHOD(device_attach,	eiointc_attach),
 
 	/* PIC interface */
-	DEVMETHOD(pic_bind_intr,	eioic_bind_intr),
-	DEVMETHOD(pic_disable_intr,	eioic_disable_intr),
-	DEVMETHOD(pic_enable_intr,	eioic_enable_intr),
-	DEVMETHOD(pic_map_intr,		eioic_map_intr),
-	DEVMETHOD(pic_setup_intr,	eioic_setup_intr),
-	DEVMETHOD(pic_pre_ithread,	eioic_pre_ithread),
-	DEVMETHOD(pic_post_ithread,	eioic_post_ithread),
-	DEVMETHOD(pic_post_filter,	eioic_post_filter),
+	DEVMETHOD(pic_bind_intr,	eiointc_bind_intr),
+	DEVMETHOD(pic_disable_intr,	eiointc_disable_intr),
+	DEVMETHOD(pic_enable_intr,	eiointc_enable_intr),
+	DEVMETHOD(pic_map_intr,		eiointc_map_intr),
+	DEVMETHOD(pic_setup_intr,	eiointc_setup_intr),
+	DEVMETHOD(pic_pre_ithread,	eiointc_pre_ithread),
+	DEVMETHOD(pic_post_ithread,	eiointc_post_ithread),
+	DEVMETHOD(pic_post_filter,	eiointc_post_filter),
 
 	DEVMETHOD_END
 };
 
-static driver_t	eioic_driver = {
-	"eioic",
-	eioic_methods,
-	sizeof(struct eioic_softc),
+static driver_t	eiointc_driver = {
+	"eiointc",
+	eiointc_methods,
+	sizeof(struct eiointc_softc),
 };
 
 #ifdef FDT
-EARLY_DRIVER_MODULE(eioic, simplebus, eioic_driver, 0, 0,
+EARLY_DRIVER_MODULE(eiointc, simplebus, eiointc_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);
 #endif
 /* Also register on nexus for direct instantiation on ACPI systems. */
-EARLY_DRIVER_MODULE(eioic, nexus, eioic_driver, 0, 0,
+EARLY_DRIVER_MODULE(eiointc, nexus, eiointc_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_MIDDLE);

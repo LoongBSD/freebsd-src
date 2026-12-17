@@ -38,14 +38,14 @@
 #define TOY_YEAR_MASK	0x3fff
 #define TOY_YEAR_BASE	1900
 
-struct ls7a_rtc_softc {
+struct rtc_softc {
 	struct resource *mem;
 	struct mtx lock;
 	int rid;
 };
 
 static int
-ls7a_rtc_probe(device_t dev)
+rtc_probe(device_t dev)
 {
 #ifdef DEV_ACPI
 	static char *ids[] = { "LOON0001", NULL };
@@ -65,13 +65,13 @@ ls7a_rtc_probe(device_t dev)
 		return (ENXIO);
 #endif
 	}
-	device_set_desc(dev, "Loongson LS7A real-time clock");
+	device_set_desc(dev, "Loongson LS7A2000 real-time clock");
 	return (BUS_PROBE_DEFAULT);
 }
 
 /* Wait at most 10 ms for a calendar write to reach the clock domain. */
 static int
-ls7a_rtc_wait(struct ls7a_rtc_softc *sc)
+rtc_wait(struct rtc_softc *sc)
 {
 	int i;
 
@@ -84,15 +84,15 @@ ls7a_rtc_wait(struct ls7a_rtc_softc *sc)
 }
 
 static int
-ls7a_rtc_gettime(device_t dev, struct timespec *ts)
+rtc_gettime(device_t dev, struct timespec *ts)
 {
-	struct ls7a_rtc_softc *sc = device_get_softc(dev);
+	struct rtc_softc *sc = device_get_softc(dev);
 	struct clocktime ct;
 	uint32_t year, low, after;
 	int error, retry;
 
 	mtx_lock(&sc->lock);
-	error = ls7a_rtc_wait(sc);
+	error = rtc_wait(sc);
 	if (error == 0) {
 		/* The packed calendar is atomic; bracket it for year rollover. */
 		for (retry = 0; retry < 4; retry++) {
@@ -123,9 +123,9 @@ ls7a_rtc_gettime(device_t dev, struct timespec *ts)
 }
 
 static int
-ls7a_rtc_settime(device_t dev, struct timespec *ts)
+rtc_settime(device_t dev, struct timespec *ts)
 {
-	struct ls7a_rtc_softc *sc = device_get_softc(dev);
+	struct rtc_softc *sc = device_get_softc(dev);
 	struct clocktime ct;
 	uint32_t low;
 	int error;
@@ -138,23 +138,23 @@ ls7a_rtc_settime(device_t dev, struct timespec *ts)
 	low = (ct.mon << 26) | (ct.day << 21) | (ct.hour << 16) |
 	    (ct.min << 10) | (ct.sec << 4) | (ct.nsec / 100000000);
 	mtx_lock(&sc->lock);
-	error = ls7a_rtc_wait(sc);
+	error = rtc_wait(sc);
 	if (error == 0) {
 		bus_write_4(sc->mem, TOY_WRITE1, ct.year - TOY_YEAR_BASE);
-		error = ls7a_rtc_wait(sc);
+		error = rtc_wait(sc);
 	}
 	if (error == 0) {
 		bus_write_4(sc->mem, TOY_WRITE0, low);
-		error = ls7a_rtc_wait(sc);
+		error = rtc_wait(sc);
 	}
 	mtx_unlock(&sc->lock);
 	return (error);
 }
 
 static int
-ls7a_rtc_attach(device_t dev)
+rtc_attach(device_t dev)
 {
-	struct ls7a_rtc_softc *sc = device_get_softc(dev);
+	struct rtc_softc *sc = device_get_softc(dev);
 	uint32_t ctrl;
 
 	sc->mem = bus_alloc_resource_any(dev, SYS_RES_MEMORY, &sc->rid,
@@ -176,9 +176,9 @@ ls7a_rtc_attach(device_t dev)
 }
 
 static int
-ls7a_rtc_detach(device_t dev)
+rtc_detach(device_t dev)
 {
-	struct ls7a_rtc_softc *sc = device_get_softc(dev);
+	struct rtc_softc *sc = device_get_softc(dev);
 
 	clock_unregister(dev);
 	mtx_destroy(&sc->lock);
@@ -186,23 +186,23 @@ ls7a_rtc_detach(device_t dev)
 	return (0);
 }
 
-static device_method_t ls7a_rtc_methods[] = {
-	DEVMETHOD(device_probe,		ls7a_rtc_probe),
-	DEVMETHOD(device_attach,	ls7a_rtc_attach),
-	DEVMETHOD(device_detach,	ls7a_rtc_detach),
-	DEVMETHOD(clock_gettime,	ls7a_rtc_gettime),
-	DEVMETHOD(clock_settime,	ls7a_rtc_settime),
+static device_method_t rtc_methods[] = {
+	DEVMETHOD(device_probe,		rtc_probe),
+	DEVMETHOD(device_attach,	rtc_attach),
+	DEVMETHOD(device_detach,	rtc_detach),
+	DEVMETHOD(clock_gettime,	rtc_gettime),
+	DEVMETHOD(clock_settime,	rtc_settime),
 	DEVMETHOD_END
 };
 
-static driver_t ls7a_rtc_driver = {
-	"ls7a_rtc", ls7a_rtc_methods, sizeof(struct ls7a_rtc_softc)
+static driver_t rtc_driver = {
+	"rtc", rtc_methods, sizeof(struct rtc_softc)
 };
 #ifdef DEV_ACPI
-DRIVER_MODULE(ls7a_rtc, acpi, ls7a_rtc_driver, 0, 0);
+DRIVER_MODULE(ls7a_rtc, acpi, rtc_driver, 0, 0);
 MODULE_DEPEND(ls7a_rtc, acpi, 1, 1, 1);
 #endif
 #ifdef FDT
-DRIVER_MODULE(ls7a_rtc, simplebus, ls7a_rtc_driver, 0, 0);
+DRIVER_MODULE(ls7a_rtc, simplebus, rtc_driver, 0, 0);
 #endif
 MODULE_VERSION(ls7a_rtc, 1);

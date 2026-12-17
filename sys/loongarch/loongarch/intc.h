@@ -3,7 +3,7 @@
  *
  * Copyright (c) 2024 Xiaoqiang Zhao <zhaoxiaoqiang007@gmail.com>
  *
- * Local header for the CPU interrupt controller (cpuic) and
+ * Local header for the CPU interrupt controller (cpuintc) and
  * intr_machdep shared data.
  */
 
@@ -18,6 +18,6 @@ struct intc_irqsrc {
 	u_int			irq;
 };
 
-/* isrcs moved to cpuic_softc — no global array */
+/* isrcs moved to cpuintc_softc — no global array */
 
 #endif /* !_LOONGARCH_INTC_H_ */

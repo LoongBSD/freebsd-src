@@ -5,8 +5,8 @@
  *
  * This file contains LoongArch IPI/mailbox hardware access primitives
  * and legacy helpers needed during the transition to the full INTRNG
- * PIC framework.  The interrupt controllers live in cpuic.c (root)
- * and eioic.c (external).
+ * PIC framework.  The interrupt controllers live in cpuintc.c (root)
+ * and eiointc.c (external).
  */
 
 #include <sys/cdefs.h>

@@ -59,6 +59,21 @@ bool	loongarch_acpi_pch_pic_info(vm_paddr_t *addr, u_int *size,
 	    u_int *gsi_base);
 
 /*
+ * MADT LIO_PIC (LIOINTC) parent pins.  The subtable carries two cascade
+ * entries: the CPUINTC pin each group of sources is wired to.
+ */
+#define	LA_LIO_NUM_PARENT	2
+
+/*
+ * Look up the first MADT LIO_PIC (LIOINTC) subtable: register window
+ * (Address/Size), the CPUINTC pins it cascades onto (Cascade[]) and the
+ * source bitmap attached to each of those pins (CascadeMap[]).  Returns
+ * true on success.
+ */
+bool	loongarch_acpi_lio_pic_info(vm_paddr_t *addr, u_int *size,
+	    u_int *cascade, uint32_t *cascade_map);
+
+/*
  * Look up the first MADT MSI_PIC (PCH-MSI) subtable: the doorbell MMIO
  * address and the EIOINTC vector range [start, start+count) used for MSI.
  * Returns true on success.

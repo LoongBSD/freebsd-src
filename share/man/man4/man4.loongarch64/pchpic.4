@@ -25,11 +25,11 @@
 .\" SUCH DAMAGE.
 .\"
 .Dd November 4, 2026
-.Dt PCH_PIC 4 loongarch64
+.Dt PCHPIC 4 loongarch64
 .Os
-.\" .Nm loongarch64/pch_pic
+.\" .Nm loongarch64/pchpic
 .Sh NAME
-.Nm pch_pic
+.Nm pchpic
 .Nd Loongson platform controller hub interrupt controller
 .Sh SYNOPSIS
 This driver is a standard part of the LoongArch kernel.
@@ -39,7 +39,7 @@ The
 driver provides support for the interrupt controller in the Loongson
 platform controller hub.
 It manages up to 64 interrupt inputs and routes them to
-.Xr eioic 4 .
+.Xr eiointc 4 .
 The driver configures interrupt masking, trigger mode, and polarity,
 and acknowledges interrupts from platform devices, including PCI INTx.
 .Pp
@@ -56,8 +56,8 @@ property specifying its starting EIOINTC vector.
 No driver-specific kernel configuration directive is required.
 .Sh SEE ALSO
 .Xr acpi 4 ,
-.Xr cpuic 4 ,
-.Xr eioic 4 ,
+.Xr cpuintc 4 ,
+.Xr eiointc 4 ,
 .Xr fdt 4 ,
 .Xr pci 4
 .Sh HISTORY

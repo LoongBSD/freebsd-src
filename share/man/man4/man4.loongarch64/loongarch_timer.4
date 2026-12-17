@@ -42,7 +42,7 @@ The
 driver provides a timecounter based on the stable CPU counter and a
 per-CPU event timer supporting periodic and one-shot operation.
 The timer interrupt is delivered through
-.Xr cpuic 4 .
+.Xr cpuintc 4 .
 .Pp
 The counter frequency is derived from the base frequency, multiplier,
 and divisor reported by CPUCFG registers.
@@ -59,7 +59,7 @@ invalid frequency parameters.
 The driver could not register its CPU-local timer interrupt handler.
 .El
 .Sh SEE ALSO
-.Xr cpuic 4 ,
+.Xr cpuintc 4 ,
 .Xr eventtimers 4 ,
 .Xr timecounters 4
 .Sh HISTORY

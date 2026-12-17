@@ -65,10 +65,11 @@ cddl/dev/dtrace/loongarch/dtrace_subr.c		optional dtrace compile-with "${DTRACE_
 cddl/dev/dtrace/loongarch/instr_size.c		optional dtrace compile-with "${DTRACE_C}"
 cddl/dev/fbt/loongarch/fbt_isa.c			optional dtrace_fbt | dtraceall compile-with "${FBT_C}"
 loongarch/loongarch/vm_machdep.c	standard
-loongarch/loongarch/cpuic.c		standard
-loongarch/loongarch/eioic.c		standard
-loongarch/loongarch/pch_pic.c		standard
-loongarch/loongarch/pch_msi.c		standard
+loongarch/loongarch/cpuintc.c		standard
+loongarch/loongarch/eiointc.c		standard
+loongarch/loongarch/pchpic.c		standard
+loongarch/loongarch/pchmsi.c		standard
+loongarch/loongarch/liointc.c		optional acpi
 dev/pci/pci_host_generic.c		optional pci
 dev/pci/pci_host_generic_acpi.c		optional pci acpi
 loongarch/loongarch/pci_loongson.c	optional pci acpi
@@ -80,5 +81,5 @@ loongarch/acpica/loongarch_osl_memory.c	optional acpi
 
 # Zstd
 contrib/zstd/lib/freebsd/zstd_kfreebsd.c		optional zstdio compile-with ${ZSTD_C}
-dev/loongson/ls7a_rtc.c		optional ls7a_rtc
+dev/loongson/rtc.c		optional ls7a_rtc
 dev/hwpmc/hwpmc_loongarch.c	optional	hwpmc

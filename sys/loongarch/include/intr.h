@@ -62,24 +62,31 @@ void	eiointc_disable_vector(device_t dev, u_int vector);
 void	eiointc_init_cpu(void);
 
 /* PCH-PIC FDT xref, for PCI INTx routing in nexus. */
-intptr_t	pch_pic_get_xref(void);
+intptr_t	pchpic_get_xref(void);
 
-/* CPU-local interrupt setup via the cpuic driver (timer, IPI). */
-int	cpuic_setup_cpu_intr(const char *, driver_filter_t *,
+/* CPU-local interrupt setup via the cpuintc driver (timer, IPI). */
+int	cpuintc_setup_cpu_intr(const char *, driver_filter_t *,
 	    void (*)(void *), void *, u_int, int, void **);
-void	cpuic_setup_ipi(driver_filter_t *);
+void	cpuintc_setup_ipi(driver_filter_t *);
 
 /* ACPI cross-reference for the MADT MSI_PIC controller. */
 #define	ACPI_MSI_XREF	2
 
 /*
- * ACPI cross-reference for the interrupt controller that owns the GSI
- * (global system interrupt) space.  On ACPI the PCH-PIC maps device GSIs
+ * ACPI cross-reference for the interrupt controller that owns the device
+ * GSI (global system interrupt) space.  On ACPI the PCH-PIC maps device GSIs
  * (LOONGSON_PCH_IRQ_BASE == 64 and up) to EIOINTC vectors, so it owns this
- * xref.  nexus_acpi_map_intr resolves every device interrupt through it.
- * xref 1 is cpuic, 2 is eioic; this must not collide with those.
+ * xref.  GSIs below that belong to the LIOINTC (ACPI_LIO_XREF).  xref 1 is
+ * cpuintc, 2 is eiointc; this must not collide with those.
  */
 #define	ACPI_INTR_XREF	3
+
+/*
+ * ACPI cross-reference for the LIOINTC, which owns GSI 16..63 (legacy
+ * sources such as the CPU UART on 3A6000).  nexus_acpi_map_intr picks it
+ * for those GSIs; xref 4 must not collide with the ones above.
+ */
+#define	ACPI_LIO_XREF	4
 
 /* IPI/mailbox hardware helpers */
 void	csr_mail_send(uint64_t data, int cpu, int mailbox);
@@ -103,6 +110,9 @@ void	ipi_selected(cpuset_t cpus, u_int ipi);
 
 #define	LOONGSON_CPU_IRQ_BASE	16
 #define	LOONGSON_CPU_LAST_IRQ	(LOONGSON_CPU_IRQ_BASE + 14)
+
+/* Sources handled by the LIOINTC, GSI 16 and up. */
+#define	LOONGSON_LIO_IRQ_COUNT	32
 
 #define	LOONGSON_PCH_IRQ_BASE	64
 #define	LOONGSON_PCH_ACPI_IRQ	(LOONGSON_PCH_IRQ_BASE + 47)

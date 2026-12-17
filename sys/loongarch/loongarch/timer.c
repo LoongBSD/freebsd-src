@@ -177,11 +177,11 @@ loongarch_timer_attach(device_t dev)
 	loongarch_timer_sc = sc;
 
 	/*
-	 * Register the timer interrupt handler on the cpuic IRQ_TI ISRC via
-	 * the cpuic driver's CPU-local helper.  bus_setup_intr can't be used
+	 * Register the timer interrupt handler on the cpuintc IRQ_TI ISRC via
+	 * the cpuintc driver's CPU-local helper.  bus_setup_intr can't be used
 	 * here because the timer has no FDT interrupt node.
 	 */
-	error = cpuic_setup_cpu_intr(device_get_nameunit(dev),
+	error = cpuintc_setup_cpu_intr(device_get_nameunit(dev),
 	    loongarch_timer_intr, NULL, sc, IRQ_TI, INTR_TYPE_CLK,
 	    &sc->ih);
 	if (error) {

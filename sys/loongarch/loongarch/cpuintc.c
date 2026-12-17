@@ -50,31 +50,31 @@
 #include "pic_if.h"
 #include "intc.h"
 
-struct cpuic_irqsrc {
+struct cpuintc_irqsrc {
 	struct intr_irqsrc	isrc;
 	u_int			irq;
 };
 
-struct cpuic_softc {
+struct cpuintc_softc {
 	device_t		dev;
-	struct cpuic_irqsrc	isrcs[INTC_NIRQS];
+	struct cpuintc_irqsrc	isrcs[INTC_NIRQS];
 #ifdef SMP
 	driver_filter_t		*ipi_filter;
 #endif
 };
 
-static struct cpuic_softc *cpuic_sc;	/* for the CPU-local intr helpers */
+static struct cpuintc_softc *cpuintc_sc;	/* CPU-local intr helpers */
 
 /*
- * Sentinel xref used when the cpuic is directly instantiated (ACPI, no FDT
- * node) -- it is the root PIC and is reached via cpuic_setup_cpu_intr().
+ * Sentinel xref used when the cpuintc is directly instantiated (ACPI, no FDT
+ * node) -- it is the root PIC and is reached via cpuintc_setup_cpu_intr().
  */
-#define	CPUIC_INTR_XREF		((intptr_t)1)
+#define	CPUINTC_INTR_XREF		((intptr_t)1)
 
-static int	cpuic_intr(void *arg);
+static int	cpuintc_intr(void *arg);
 
 static int
-cpuic_probe(device_t dev)
+cpuintc_probe(device_t dev)
 {
 	/*
 	 * Two attach paths, kept strictly separate by whether the device has
@@ -83,11 +83,11 @@ cpuic_probe(device_t dev)
 	 *  - FDT path (ofwbus child, node != -1): match ONLY by the
 	 *    "loongson,cpu-interrupt-controller" compatible.  Do NOT fall back
 	 *    to the device name here -- ofwbus may hand several FDT children
-	 *    the same name, and matching by name would make cpuic claim every
-	 *    one of them (the cpuic1 spam / "board broken" regression).
+	 *    the same name, and matching by name would make cpuintc claim every
+	 *    one of them (the cpuintc1 spam / "board broken" regression).
 	 *
 	 *  - nexus/ACPI path (direct child, node == -1): match by name
-	 *    "cpuic", the name nexus_add_child() gives it.
+	 *    "cpuintc", the name nexus_add_child() gives it.
 	 */
 
 #ifdef FDT
@@ -95,7 +95,7 @@ cpuic_probe(device_t dev)
 		/*
 		 * ACPI is the preferred path: ignore the FDT node when ACPI is
 		 * present, otherwise the ofwbus enumeration duplicates the
-		 * nexus (ACPI) instance (cpuic0 from nexus vs cpuic1 from
+		 * nexus (ACPI) instance (cpuintc0 from nexus vs cpuintc1 from
 		 * ofwbus).  The FDT node is only used when ACPI is absent
 		 * (pure-FDT systems).
 		 */
@@ -107,19 +107,19 @@ cpuic_probe(device_t dev)
 	} else
 #endif
 	{
-		if (strcmp(device_get_name(dev), "cpuic") != 0)
+		if (strcmp(device_get_name(dev), "cpuintc") != 0)
 			return (ENXIO);
 	}
 
-	device_set_desc(dev, "LoongArch CPU Interrupt Controller");
+	device_set_desc(dev, "Loongson CPU Interrupt Controller");
 	return (BUS_PROBE_DEFAULT);
 }
 
 static int
-cpuic_attach(device_t dev)
+cpuintc_attach(device_t dev)
 {
-	struct cpuic_irqsrc *isrcs;
-	struct cpuic_softc *sc;
+	struct cpuintc_irqsrc *isrcs;
+	struct cpuintc_softc *sc;
 	struct intr_pic *pic;
 	const char *name;
 #ifdef FDT
@@ -134,7 +134,7 @@ cpuic_attach(device_t dev)
 	 * Single instance: the FDT and direct/nexus paths must not both
 	 * attach.
 	 */
-	if (cpuic_sc != NULL)
+	if (cpuintc_sc != NULL)
 		return (ENXIO);
 
 	sc = device_get_softc(dev);
@@ -149,15 +149,15 @@ cpuic_attach(device_t dev)
 	/*
 	 * FDT devices carry an OFW node (use its xref); a directly-instantiated
 	 * nexus child has none, so use a fixed sentinel xref.  Devices that
-	 * chain to the cpuic (timer, eioic) reach it via
-	 * cpuic_setup_cpu_intr(), not via the OFW
+	 * chain to the cpuintc (timer, eiointc) reach it via
+	 * cpuintc_setup_cpu_intr(), not via the OFW
 	 * interrupt-parent/xref lookup, so the sentinel is fine.
 	 */
 #ifdef FDT
 	node = ofw_bus_get_node(dev);
-	xref = (node > 0) ? OF_xref_from_node(node) : CPUIC_INTR_XREF;
+	xref = (node > 0) ? OF_xref_from_node(node) : CPUINTC_INTR_XREF;
 #else
-	xref = CPUIC_INTR_XREF;
+	xref = CPUINTC_INTR_XREF;
 #endif
 
 	isrcs = sc->isrcs;
@@ -168,11 +168,14 @@ cpuic_attach(device_t dev)
 		if (i == IRQ_IPI)
 			flags |= INTR_ISRCF_IPI;
 		/*
-		 * HWI1 is the CPU-local EIOINTC cascade.  Each external
-		 * vector is routed to one CPU, but every CPU must unmask
-		 * its cascade pin to receive vectors assigned to it.
+		 * HWI0 is the LIOINTC cascade.  The EIOINTC cascades on HWI1
+		 * when all its vectors share one pin, or on HWI0..HWI3 when
+		 * the IPMAP spreads them over the four pins the hardware
+		 * supports.  Each external vector is routed to one CPU, but
+		 * every CPU must unmask the pins it may receive on.
 		 */
-		if (i == IRQ_TI || i == IRQ_PCOV || i == IRQ_HWI1)
+		if (i == IRQ_TI || i == IRQ_PCOV ||
+		    (i >= IRQ_HWI0 && i <= IRQ_HWI3))
 			flags |= INTR_ISRCF_PPI;
 		error = intr_isrc_register(&isrcs[i].isrc, sc->dev, flags,
 		    "%s,%u", name, i);
@@ -183,7 +186,7 @@ cpuic_attach(device_t dev)
 		registered++;
 	}
 
-	cpuic_sc = sc;
+	cpuintc_sc = sc;
 
 	pic = intr_pic_register(sc->dev, xref);
 	if (pic == NULL) {
@@ -191,7 +194,7 @@ cpuic_attach(device_t dev)
 		goto fail;
 	}
 
-	error = intr_pic_claim_root(sc->dev, xref, cpuic_intr, sc,
+	error = intr_pic_claim_root(sc->dev, xref, cpuintc_intr, sc,
 	    INTR_ROOT_IRQ);
 	if (error != 0)
 		goto fail;
@@ -201,17 +204,17 @@ cpuic_attach(device_t dev)
 fail:
 	while (registered > 0)
 		intr_isrc_deregister(&isrcs[--registered].isrc);
-	cpuic_sc = NULL;
+	cpuintc_sc = NULL;
 	return (error);
 }
 
 static void
-cpuic_disable_intr(device_t dev, struct intr_irqsrc *isrc)
+cpuintc_disable_intr(device_t dev, struct intr_irqsrc *isrc)
 {
 	u_int irq;
 	uint32_t val;
 
-	irq = ((struct cpuic_irqsrc *)isrc)->irq;
+	irq = ((struct cpuintc_irqsrc *)isrc)->irq;
 	if (irq >= INTC_NIRQS)
 		panic("%s: Unsupported IRQ %u", __func__, irq);
 
@@ -221,12 +224,12 @@ cpuic_disable_intr(device_t dev, struct intr_irqsrc *isrc)
 }
 
 static void
-cpuic_enable_intr(device_t dev, struct intr_irqsrc *isrc)
+cpuintc_enable_intr(device_t dev, struct intr_irqsrc *isrc)
 {
 	u_int irq;
 	uint32_t val;
 
-	irq = ((struct cpuic_irqsrc *)isrc)->irq;
+	irq = ((struct cpuintc_irqsrc *)isrc)->irq;
 	if (irq >= INTC_NIRQS)
 		panic("%s: Unsupported IRQ %u", __func__, irq);
 
@@ -236,12 +239,12 @@ cpuic_enable_intr(device_t dev, struct intr_irqsrc *isrc)
 }
 
 static int
-cpuic_map_intr(device_t dev, struct intr_map_data *data,
+cpuintc_map_intr(device_t dev, struct intr_map_data *data,
     struct intr_irqsrc **isrcp)
 {
 #ifdef FDT
 	struct intr_map_data_fdt *daf;
-	struct cpuic_softc *sc;
+	struct cpuintc_softc *sc;
 
 	sc = device_get_softc(dev);
 
@@ -261,7 +264,7 @@ cpuic_map_intr(device_t dev, struct intr_map_data *data,
 }
 
 static int
-cpuic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
+cpuintc_setup_intr(device_t dev, struct intr_irqsrc *isrc,
     struct resource *res, struct intr_map_data *data)
 {
 
@@ -272,31 +275,31 @@ cpuic_setup_intr(device_t dev, struct intr_irqsrc *isrc,
 }
 
 static void
-cpuic_post_filter(device_t dev, struct intr_irqsrc *isrc)
+cpuintc_post_filter(device_t dev, struct intr_irqsrc *isrc)
 {
 
 	/* HWI lines are never masked during dispatch; nothing to do. */
 }
 
 static void
-cpuic_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
+cpuintc_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
 
-	cpuic_disable_intr(dev, isrc);
+	cpuintc_disable_intr(dev, isrc);
 }
 
 static void
-cpuic_post_ithread(device_t dev, struct intr_irqsrc *isrc)
+cpuintc_post_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
 
-	cpuic_enable_intr(dev, isrc);
+	cpuintc_enable_intr(dev, isrc);
 }
 
 #ifdef SMP
 static void
-cpuic_init_secondary(device_t dev, uint32_t rootnum)
+cpuintc_init_secondary(device_t dev, uint32_t rootnum)
 {
-	struct cpuic_softc *sc;
+	struct cpuintc_softc *sc;
 	struct intr_irqsrc *isrc;
 	u_int cpu, irq;
 
@@ -306,26 +309,26 @@ cpuic_init_secondary(device_t dev, uint32_t rootnum)
 	/*
 	 * Unmask interrupts that have active handlers on this CPU.
 	 * Only enable IRQs with registered handlers to avoid
-	 * interrupt storms from unhandled sources (e.g. HWI0).
+	 * interrupt storms from unhandled sources.
 	 */
 	for (irq = 0; irq < INTC_NIRQS; irq++) {
 		isrc = &sc->isrcs[irq].isrc;
 		if (isrc->isrc_handlers > 0 &&
 		    intr_isrc_init_on_cpu(isrc, cpu))
-			cpuic_enable_intr(dev, isrc);
+			cpuintc_enable_intr(dev, isrc);
 	}
 }
 #endif
 
 static int
-cpuic_intr(void *arg)
+cpuintc_intr(void *arg)
 {
 	struct trapframe *frame;
 	struct thread *td;
-	struct cpuic_softc *sc;
+	struct cpuintc_softc *sc;
 	uint32_t estatus, is;
 	int bit;
-	struct cpuic_irqsrc *src;
+	struct cpuintc_irqsrc *src;
 #ifdef HWPMC_HOOKS
 	int (*ph)(struct trapframe *);
 #endif
@@ -349,7 +352,7 @@ cpuic_intr(void *arg)
 			ipi_filt(NULL);
 			td->td_intr_nesting_level--;
 		} else {
-			cpuic_disable_intr(sc->dev, &sc->isrcs[IRQ_IPI].isrc);
+			cpuintc_disable_intr(sc->dev, &sc->isrcs[IRQ_IPI].isrc);
 			device_printf(sc->dev, "Stray irq %u disabled\n",
 			    IRQ_IPI);
 		}
@@ -377,14 +380,15 @@ cpuic_intr(void *arg)
 				(*ph)(frame);
 				td->td_intr_nesting_level--;
 			} else
-				cpuic_disable_intr(sc->dev, &sc->isrcs[bit].isrc);
+				cpuintc_disable_intr(sc->dev,
+				    &sc->isrcs[bit].isrc);
 			continue;
 		}
 #endif
 
 		src = &sc->isrcs[bit];
 		if (intr_isrc_dispatch(&src->isrc, frame) != 0) {
-			cpuic_disable_intr(sc->dev, &src->isrc);
+			cpuintc_disable_intr(sc->dev, &src->isrc);
 			device_printf(sc->dev, "Stray irq %u disabled\n", bit);
 		}
 	}
@@ -394,48 +398,49 @@ cpuic_intr(void *arg)
 
 #ifdef SMP
 /*
- * Register the direct IPI receive filter on cpuic_sc->ipi_filter and unmask
- * IRQ_IPI in ECFG.  IPIs are dispatched directly from cpuic_intr() without
+ * Register the direct IPI receive filter on cpuintc_sc->ipi_filter and unmask
+ * IRQ_IPI in ECFG.  IPIs are dispatched directly from cpuintc_intr() without
  * entering intr_event_handle() so broadcast IPIs avoid global ie_active
  * atomic contention.
  */
 void
-cpuic_setup_ipi(driver_filter_t filt)
+cpuintc_setup_ipi(driver_filter_t filt)
 {
 	struct intr_irqsrc *isrc;
 
-	if (cpuic_sc == NULL)
-		panic("%s: cpuic not initialized", __func__);
+	if (cpuintc_sc == NULL)
+		panic("%s: cpuintc not initialized", __func__);
 	if (filt == NULL)
 		panic("%s: NULL IPI filter", __func__);
 
-	isrc = &cpuic_sc->isrcs[IRQ_IPI].isrc;
-	atomic_store_rel_ptr((volatile uintptr_t *)&cpuic_sc->ipi_filter,
+	isrc = &cpuintc_sc->isrcs[IRQ_IPI].isrc;
+	atomic_store_rel_ptr((volatile uintptr_t *)&cpuintc_sc->ipi_filter,
 	    (uintptr_t)filt);
 	isrc->isrc_handlers++;
 	CPU_SET(PCPU_GET(cpuid), &isrc->isrc_cpu);
 	/* Publish the handler before unmasking a possibly pending IPI. */
-	cpuic_enable_intr(cpuic_sc->dev, isrc);
+	cpuintc_enable_intr(cpuintc_sc->dev, isrc);
 }
 #endif	/* SMP */
 
 /*
  * CPU-local interrupt setup for devices without an FDT interrupt node
- * (e.g. the CPU timer).  Registers a handler directly on the cpuic ISRC
+ * (e.g. the CPU timer).  Registers a handler directly on the cpuintc ISRC
  * for the given ESTAT line and unmasks it in ECFG.
  */
 int
-cpuic_setup_cpu_intr(const char *name, driver_filter_t *filt,
+cpuintc_setup_cpu_intr(const char *name, driver_filter_t *filt,
     void (*handler)(void *), void *arg, u_int irq, int flags,
     void **cookiep)
 {
 	struct intr_irqsrc *isrc;
 	int error;
 
-	if (cpuic_sc == NULL || irq >= INTC_NIRQS)
-		panic("%s: cpuic not initialized or bad irq %u", __func__, irq);
+	if (cpuintc_sc == NULL || irq >= INTC_NIRQS)
+		panic("%s: cpuintc not initialized or bad irq %u",
+		    __func__, irq);
 
-	isrc = &cpuic_sc->isrcs[irq].isrc;
+	isrc = &cpuintc_sc->isrcs[irq].isrc;
 	if (isrc->isrc_event == NULL) {
 		error = intr_event_create(&isrc->isrc_event, isrc, 0, irq,
 		    NULL, NULL, NULL, NULL, "int%u", irq);
@@ -448,41 +453,41 @@ cpuic_setup_cpu_intr(const char *name, driver_filter_t *filt,
 	if (error == 0) {
 		isrc->isrc_handlers++;
 		CPU_SET(PCPU_GET(cpuid), &isrc->isrc_cpu);
-		cpuic_enable_intr(cpuic_sc->dev, isrc);
+		cpuintc_enable_intr(cpuintc_sc->dev, isrc);
 	}
 	return (error);
 }
 
-static device_method_t cpuic_methods[] = {
+static device_method_t cpuintc_methods[] = {
 	/* Device interface */
-	DEVMETHOD(device_probe,		cpuic_probe),
-	DEVMETHOD(device_attach,	cpuic_attach),
+	DEVMETHOD(device_probe,		cpuintc_probe),
+	DEVMETHOD(device_attach,	cpuintc_attach),
 
 	/* Interrupt controller interface */
-	DEVMETHOD(pic_disable_intr,	cpuic_disable_intr),
-	DEVMETHOD(pic_enable_intr,	cpuic_enable_intr),
-	DEVMETHOD(pic_map_intr,		cpuic_map_intr),
-	DEVMETHOD(pic_setup_intr,	cpuic_setup_intr),
-	DEVMETHOD(pic_post_filter,	cpuic_post_filter),
-	DEVMETHOD(pic_pre_ithread,	cpuic_pre_ithread),
-	DEVMETHOD(pic_post_ithread,	cpuic_post_ithread),
+	DEVMETHOD(pic_disable_intr,	cpuintc_disable_intr),
+	DEVMETHOD(pic_enable_intr,	cpuintc_enable_intr),
+	DEVMETHOD(pic_map_intr,		cpuintc_map_intr),
+	DEVMETHOD(pic_setup_intr,	cpuintc_setup_intr),
+	DEVMETHOD(pic_post_filter,	cpuintc_post_filter),
+	DEVMETHOD(pic_pre_ithread,	cpuintc_pre_ithread),
+	DEVMETHOD(pic_post_ithread,	cpuintc_post_ithread),
 #ifdef SMP
-	DEVMETHOD(pic_init_secondary,	cpuic_init_secondary),
+	DEVMETHOD(pic_init_secondary,	cpuintc_init_secondary),
 #endif
 
 	DEVMETHOD_END
 };
 
-DEFINE_CLASS_0(cpuic, cpuic_driver, cpuic_methods,
-    sizeof(struct cpuic_softc));
+DEFINE_CLASS_0(cpuintc, cpuintc_driver, cpuintc_methods,
+    sizeof(struct cpuintc_softc));
 #ifdef FDT
-EARLY_DRIVER_MODULE(cpuic, ofwbus, cpuic_driver, 0, 0,
+EARLY_DRIVER_MODULE(cpuintc, ofwbus, cpuintc_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_FIRST);
 #endif
 /*
- * Also register on nexus so the cpuic can be directly instantiated on ACPI
+ * Also register on nexus so the cpuintc can be directly instantiated on ACPI
  * systems (no FDT/ofwbus node).  The ACPI guard in nexus_attach() ensures no
- * nexus "cpuic" child exists on FDT systems, so QEMU's ofwbus path is used.
+ * nexus "cpuintc" child exists on FDT systems, so QEMU's ofwbus path is used.
  */
-EARLY_DRIVER_MODULE(cpuic, nexus, cpuic_driver, 0, 0,
+EARLY_DRIVER_MODULE(cpuintc, nexus, cpuintc_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_FIRST);

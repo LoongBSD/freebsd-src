@@ -25,12 +25,12 @@
 .\" SUCH DAMAGE.
 .\"
 .Dd November 4, 2026
-.Dt CPUIC 4 loongarch64
+.Dt CPUINTC 4 loongarch64
 .Os
-.\" .Nm loongarch64/cpuic
+.\" .Nm loongarch64/cpuintc
 .Sh NAME
-.Nm cpuic
-.Nd LoongArch CPU interrupt controller
+.Nm cpuintc
+.Nd Loongson CPU interrupt controller
 .Sh SYNOPSIS
 This driver is a standard part of the LoongArch kernel.
 .Sh DESCRIPTION
@@ -48,16 +48,16 @@ compatible string
 .Qq loongson,cpu-interrupt-controller .
 .Pp
 The driver is required by the CPU timer and the
-.Xr eioic 4
+.Xr eiointc 4
 interrupt controller.
 No driver-specific kernel configuration directive is required.
 .Sh SEE ALSO
 .Xr acpi 4 ,
-.Xr eioic 4 ,
+.Xr eiointc 4 ,
 .Xr fdt 4 ,
 .Xr hwpmc 4 ,
 .Xr loongarch_timer 4 ,
-.Xr pch_pic 4
+.Xr pchpic 4
 .Sh HISTORY
 The
 .Nm

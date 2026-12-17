@@ -48,7 +48,7 @@ can still be used.
 .Pp
 The backend supports process-scope and system-scope counting and sampling.
 Counter overflow interrupts are delivered through
-.Xr cpuic 4 .
+.Xr cpuintc 4 .
 Sampling is not precise and may record an instruction address after the
 instruction responsible for the event.
 .Ss Event Specifiers
@@ -115,7 +115,7 @@ pmcstat -n 1000000 -S cycles,os
 .Xr pmc.soft 3 ,
 .Xr pmc_allocate 3 ,
 .Xr pmc_capabilities 3 ,
-.Xr cpuic 4 ,
+.Xr cpuintc 4 ,
 .Xr hwpmc 4 ,
 .Xr pmccontrol 8 ,
 .Xr pmcstat 8

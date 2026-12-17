@@ -28,10 +28,10 @@
 #endif
 
 #include "msi_if.h"
-#include "eioic.h"
+#include "eiointc.h"
 
-struct pch_msi_softc {
-	struct eioic_softc *eioic;
+struct pchmsi_softc {
+	struct eiointc_softc *eiointc;
 	struct mtx lock;
 	uint64_t doorbell;
 	u_int start;
@@ -42,7 +42,7 @@ struct pch_msi_softc {
 
 #ifdef FDT
 static bool
-pch_msi_has_node(phandle_t node)
+pchmsi_has_node(phandle_t node)
 {
 
 	return (node != 0 && node != (phandle_t)-1);
@@ -50,27 +50,29 @@ pch_msi_has_node(phandle_t node)
 #endif
 
 static int
-pch_msi_probe(device_t dev)
+pchmsi_probe(device_t dev)
 {
 
 #ifdef FDT
-	if (pch_msi_has_node(ofw_bus_get_node(dev))) {
+	if (pchmsi_has_node(ofw_bus_get_node(dev))) {
 		if (loongarch_efi_acpi_rsdp() != 0 ||
 		    !ofw_bus_status_okay(dev) ||
 		    !ofw_bus_is_compatible(dev, "loongson,pch-msi-1.0"))
 			return (ENXIO);
 	} else
 #endif
-	if (strcmp(device_get_name(dev), "pch_msi") != 0)
+	if (strcmp(device_get_name(dev), "pchmsi") != 0)
 		return (ENXIO);
-	device_set_desc(dev, "Loongson PCH MSI controller");
+	device_set_desc(dev,
+	    "Loongson Platform Controller Hub Message Signaled "
+	    "Interrupt Controller");
 	return (BUS_PROBE_DEFAULT);
 }
 
 static int
-pch_msi_attach(device_t dev)
+pchmsi_attach(device_t dev)
 {
-	struct pch_msi_softc *sc;
+	struct pchmsi_softc *sc;
 #ifdef FDT
 	bus_addr_t addr;
 	bus_size_t size;
@@ -84,12 +86,12 @@ pch_msi_attach(device_t dev)
 	int error;
 
 	sc = device_get_softc(dev);
-	sc->eioic = eioic_get_softc();
-	if (sc->eioic == NULL || !device_is_attached(sc->eioic->dev))
+	sc->eiointc = eiointc_get_softc();
+	if (sc->eiointc == NULL || !device_is_attached(sc->eiointc->dev))
 		return (ENXIO);
 #ifdef FDT
 	node = ofw_bus_get_node(dev);
-	if (pch_msi_has_node(node)) {
+	if (pchmsi_has_node(node)) {
 		if (ofw_reg_to_paddr(node, 0, &addr, &size, NULL) != 0 ||
 		    size < sizeof(uint32_t) ||
 		    OF_getencprop(node, "loongson,msi-base-vec", &start,
@@ -115,15 +117,15 @@ pch_msi_attach(device_t dev)
 #endif
 	}
 	if (sc->doorbell == 0 || (sc->doorbell & 3) != 0 ||
-	    sc->count == 0 || sc->start >= sc->eioic->vec_count ||
-	    sc->count > sc->eioic->vec_count - sc->start)
+	    sc->count == 0 || sc->start >= sc->eiointc->vec_count ||
+	    sc->count > sc->eiointc->vec_count - sc->start)
 		return (EINVAL);
-	mtx_init(&sc->lock, "pch_msi", NULL, MTX_SPIN);
+	mtx_init(&sc->lock, "pchmsi", NULL, MTX_SPIN);
 	error = intr_msi_register(dev, xref);
 	if (error != 0)
 		goto fail;
 #ifdef FDT
-	if (pch_msi_has_node(node))
+	if (pchmsi_has_node(node))
 		OF_device_register_xref(xref, dev);
 #endif
 	device_printf(dev, "vectors %u-%u, address %#jx\n", sc->start,
@@ -136,10 +138,10 @@ fail:
 }
 
 static int
-pch_msi_alloc_msi(device_t dev, device_t child, int count, int maxcount,
+pchmsi_alloc_msi(device_t dev, device_t child, int count, int maxcount,
     device_t *pic, struct intr_irqsrc **srcs)
 {
-	struct pch_msi_softc *sc;
+	struct pchmsi_softc *sc;
 	u_int vec, end, i;
 
 	if (count <= 0 || maxcount < count || !powerof2(count) ||
@@ -154,7 +156,7 @@ pch_msi_alloc_msi(device_t dev, device_t child, int count, int maxcount,
 			break;
 		for (i = 0; i < (u_int)count; i++) {
 			if (sc->owner[vec + i] != NULL ||
-			    sc->eioic->isrcs[vec + i].child != NULL)
+			    sc->eiointc->isrcs[vec + i].child != NULL)
 				break;
 		}
 		if (i == (u_int)count)
@@ -166,37 +168,37 @@ pch_msi_alloc_msi(device_t dev, device_t child, int count, int maxcount,
 	}
 	for (i = 0; i < (u_int)count; i++) {
 		sc->owner[vec + i] = child;
-		srcs[i] = &sc->eioic->isrcs[vec + i].isrc;
+		srcs[i] = &sc->eiointc->isrcs[vec + i].isrc;
 	}
 	sc->block[vec] = count;
 	mtx_unlock_spin(&sc->lock);
-	*pic = sc->eioic->dev;
+	*pic = sc->eiointc->dev;
 	return (0);
 }
 
 /* Reject foreign or stale sources before interpreting their vector. */
 static int
-pch_msi_vector(struct pch_msi_softc *sc, struct intr_irqsrc *src)
+pchmsi_vector(struct pchmsi_softc *sc, struct intr_irqsrc *src)
 {
 	u_int vec;
 
 	for (vec = sc->start; vec < sc->start + sc->count; vec++)
-		if (src == &sc->eioic->isrcs[vec].isrc)
+		if (src == &sc->eiointc->isrcs[vec].isrc)
 			return (vec);
 	return (-1);
 }
 
 static int
-pch_msi_release_msi(device_t dev, device_t child, int count,
+pchmsi_release_msi(device_t dev, device_t child, int count,
     struct intr_irqsrc **srcs)
 {
-	struct pch_msi_softc *sc;
+	struct pchmsi_softc *sc;
 	int vec, i;
 
 	sc = device_get_softc(dev);
 	if (count <= 0 || count > 32)
 		return (EINVAL);
-	vec = pch_msi_vector(sc, srcs[0]);
+	vec = pchmsi_vector(sc, srcs[0]);
 	if (vec < 0 || (u_int)count > sc->start + sc->count - vec)
 		return (EINVAL);
 	mtx_lock_spin(&sc->lock);
@@ -204,7 +206,7 @@ pch_msi_release_msi(device_t dev, device_t child, int count,
 		goto invalid;
 	for (i = 0; i < count; i++) {
 		if (sc->owner[vec + i] != child ||
-		    srcs[i] != &sc->eioic->isrcs[vec + i].isrc)
+		    srcs[i] != &sc->eiointc->isrcs[vec + i].isrc)
 			goto invalid;
 	}
 	for (i = 0; i < count; i++)
@@ -218,29 +220,29 @@ invalid:
 }
 
 static int
-pch_msi_alloc_msix(device_t dev, device_t child, device_t *pic,
+pchmsi_alloc_msix(device_t dev, device_t child, device_t *pic,
     struct intr_irqsrc **src)
 {
 
-	return (pch_msi_alloc_msi(dev, child, 1, 1, pic, src));
+	return (pchmsi_alloc_msi(dev, child, 1, 1, pic, src));
 }
 
 static int
-pch_msi_release_msix(device_t dev, device_t child, struct intr_irqsrc *src)
+pchmsi_release_msix(device_t dev, device_t child, struct intr_irqsrc *src)
 {
 
-	return (pch_msi_release_msi(dev, child, 1, &src));
+	return (pchmsi_release_msi(dev, child, 1, &src));
 }
 
 static int
-pch_msi_map_msi(device_t dev, device_t child, struct intr_irqsrc *src,
+pchmsi_map_msi(device_t dev, device_t child, struct intr_irqsrc *src,
     uint64_t *addr, uint32_t *data)
 {
-	struct pch_msi_softc *sc;
+	struct pchmsi_softc *sc;
 	int vec;
 
 	sc = device_get_softc(dev);
-	vec = pch_msi_vector(sc, src);
+	vec = pchmsi_vector(sc, src);
 	if (vec < 0)
 		return (EINVAL);
 	mtx_lock_spin(&sc->lock);
@@ -255,24 +257,24 @@ pch_msi_map_msi(device_t dev, device_t child, struct intr_irqsrc *src,
 	return (0);
 }
 
-static device_method_t pch_msi_methods[] = {
-	DEVMETHOD(device_probe,		pch_msi_probe),
-	DEVMETHOD(device_attach,	pch_msi_attach),
-	DEVMETHOD(msi_alloc_msi,		pch_msi_alloc_msi),
-	DEVMETHOD(msi_release_msi,	pch_msi_release_msi),
-	DEVMETHOD(msi_alloc_msix,		pch_msi_alloc_msix),
-	DEVMETHOD(msi_release_msix,	pch_msi_release_msix),
-	DEVMETHOD(msi_map_msi,		pch_msi_map_msi),
+static device_method_t pchmsi_methods[] = {
+	DEVMETHOD(device_probe,		pchmsi_probe),
+	DEVMETHOD(device_attach,	pchmsi_attach),
+	DEVMETHOD(msi_alloc_msi,		pchmsi_alloc_msi),
+	DEVMETHOD(msi_release_msi,	pchmsi_release_msi),
+	DEVMETHOD(msi_alloc_msix,		pchmsi_alloc_msix),
+	DEVMETHOD(msi_release_msix,	pchmsi_release_msix),
+	DEVMETHOD(msi_map_msi,		pchmsi_map_msi),
 	DEVMETHOD_END
 };
 
-static driver_t pch_msi_driver = {
-	"pch_msi", pch_msi_methods, sizeof(struct pch_msi_softc)
+static driver_t pchmsi_driver = {
+	"pchmsi", pchmsi_methods, sizeof(struct pchmsi_softc)
 };
 
 #ifdef FDT
-EARLY_DRIVER_MODULE(pch_msi, simplebus, pch_msi_driver, 0, 0,
+EARLY_DRIVER_MODULE(pchmsi, simplebus, pchmsi_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LATE);
 #endif
-EARLY_DRIVER_MODULE(pch_msi, nexus, pch_msi_driver, 0, 0,
+EARLY_DRIVER_MODULE(pchmsi, nexus, pchmsi_driver, 0, 0,
     BUS_PASS_INTERRUPT + BUS_PASS_ORDER_LATE);

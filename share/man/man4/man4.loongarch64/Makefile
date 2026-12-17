@@ -1,8 +1,8 @@
-MAN=	cpuic.4 \
-	eioic.4 \
+MAN=	cpuintc.4 \
+	eiointc.4 \
 	loongarch_syscon.4 \
 	loongarch_timer.4 \
-	pch_pic.4
+	pchpic.4
 
 _ARCH_SUBDIR=	loongarch64
 .for _manpage in ${MAN}

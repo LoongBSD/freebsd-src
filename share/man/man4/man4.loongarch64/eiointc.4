@@ -25,12 +25,12 @@
 .\" SUCH DAMAGE.
 .\"
 .Dd November 4, 2026
-.Dt EIOIC 4 loongarch64
+.Dt EIOINTC 4 loongarch64
 .Os
-.\" .Nm loongarch64/eioic
+.\" .Nm loongarch64/eiointc
 .Sh NAME
-.Nm eioic
-.Nd LoongArch extended I/O interrupt controller
+.Nm eiointc
+.Nd Loongson extended I/O interrupt controller
 .Sh SYNOPSIS
 This driver is a standard part of the LoongArch kernel.
 .Sh DESCRIPTION
@@ -39,12 +39,19 @@ The
 driver provides support for the extended I/O interrupt controller
 (EIOINTC) used by Loongson systems.
 It manages external interrupt vectors and dispatches them through
-.Xr cpuic 4 .
+.Xr cpuintc 4 .
 The
-.Xr pch_pic 4
+.Xr pchpic 4
 controller uses these vectors to deliver platform device interrupts.
 .Pp
 On ACPI systems the controller is instantiated by the platform nexus.
+By default all vectors are reported on one CPU interrupt pin.
+Where the CPU is a hypervisor guest and no other controller cascades on
+pin HWI0, the vectors are spread over the four pins the hardware provides
+so that each pin reads a single ISR register.
+The loader tunable
+.Va hw.loongarch.eiointc.multipin
+overrides that choice.
 When ACPI is absent, it can attach to flattened device tree nodes with
 either of the following compatible strings:
 .Bl -bullet -compact
@@ -57,9 +64,9 @@ either of the following compatible strings:
 No driver-specific kernel configuration directive is required.
 .Sh SEE ALSO
 .Xr acpi 4 ,
-.Xr cpuic 4 ,
+.Xr cpuintc 4 ,
 .Xr fdt 4 ,
-.Xr pch_pic 4
+.Xr pchpic 4
 .Sh HISTORY
 The
 .Nm
