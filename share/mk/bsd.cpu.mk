@@ -348,7 +348,7 @@ CFLAGS += -mfloat-abi=softfp
 . if defined(CPUTYPE) && !empty(CPUTYPE)
 _CPUCFLAGS = -march=${CPUTYPE} -mabi=lp64d
 . else
-_CPUCFLAGS = -march=loongarch64 -mabi=lp64d
+_CPUCFLAGS = -march=la64v1.0 -mabi=lp64d
 . endif
 LDFLAGS+= -mabi=lp64d
 .endif

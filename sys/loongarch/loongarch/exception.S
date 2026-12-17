@@ -117,19 +117,12 @@
 	st.d	$t0, $sp, TF_BADVADDR
 
 	/*
-	 * FP/vector state is saved only on user-mode (mode 0) entry, where
-	 * the trapframe is the authoritative store (load_registers 0,
-	 * set_fpcontext, sigreturn and ptrace all read/write it there).
-	 *
-	 * Kernel-mode (mode 1) traps -- interrupts, IPIs, synchronous
-	 * exceptions -- never execute FP/LSX/LASX instructions, so the live
-	 * register state needs no save here: the interrupted user thread's
-	 * FP state is already saved in *its* user trapframe from the last
-	 * user->kernel transition, and nothing on this path clobbers the
-	 * hardware registers.  This removes ~1.3 KB of stack traffic per
-	 * kernel interrupt.
+	 * FP and vector state is saved on every trap.  Kernel C code is
+	 * built for the same default ISA as userland (LSX enabled, LASX
+	 * disabled), so a kernel-mode trap can interrupt code with live
+	 * FP/vector registers and its handler may itself use them: the
+	 * interrupted state has to be preserved here in both modes.
 	 */
-.if \mode == 0
 	/* Push FP registers. */
 	csrrd	$t0, LOONGARCH_CSR_EUEN
 	andi	$t0, $t0, CSR_EUEN_FPEN
@@ -193,8 +186,9 @@
 	/*
 	 * Save vector registers when LSX/LASX is enabled.  Each tf_vregs
 	 * slot is 32 bytes; vst writes the low 16 (LSX view), xvst the
-	 * full 32 (LASX view).  No-op until the LSXDIS/LASXDIS handlers
-	 * enable the units.
+	 * full 32 (LASX view).  LSX is on in kernel mode (SET_KERNEL_EUEN)
+	 * and for user threads that made it past the LSXDIS handler; LASX
+	 * only when the user asked for it.
 	 */
 	csrrd	$t0, LOONGARCH_CSR_EUEN
 	andi	$t1, $t0, (CSR_EUEN_LSXEN | CSR_EUEN_LASXEN)
@@ -210,7 +204,15 @@ PushVecLasx_\@:
 	xvst	$xr\i, $sp, (TF_VREGS + \i * 32)
 	.endr
 PushRegDone_\@:
-.endif
+
+	/*
+	 * Kernel C is built for the compiler default (LSX on, LASX off),
+	 * so the extended units must be usable while the handler runs.
+	 * TF_EUEN keeps the interrupted value, and load_registers puts it
+	 * back on the way out, so the user's lazy FP/LSX enabling stays
+	 * intact.
+	 */
+	SET_KERNEL_EUEN($t0, $t1)
 
 .endm
 
@@ -225,11 +227,9 @@ PushRegDone_\@:
 .endif
 
 	/*
-	 * FP/vector restore (and the EUEN round-trip) is user-mode (mode 0)
-	 * only.  Nothing on the kernel trap path modifies EUEN or the
-	 * FP/vector registers, so a supervisor return needs neither.
+	 * Restore EUEN to the interrupted value, then the FP/vector state
+	 * that save_registers stored under that same EUEN.
 	 */
-.if \mode == 0
 	ld.d	$t1, $sp, TF_EUEN
 	csrrd	$t0, LOONGARCH_CSR_EUEN
 	li.d	$t2, (CSR_EUEN_FPEN | CSR_EUEN_LSXEN | CSR_EUEN_LASXEN)
@@ -242,7 +242,6 @@ PushRegDone_\@:
 	csrwr	$t0, LOONGARCH_CSR_EUEN
 
 PopRegs_\@:
-.endif
 
 	/* Pop CSR registers: just restore PRMD and ERA. */
 	ld.d    $t0, $sp, TF_PRMD
@@ -251,7 +250,6 @@ PopRegs_\@:
 	csrwr   $t0, LOONGARCH_CSR_ERA
 
 	/* If the FPE is not set, only pop the GP registers. */
-.if \mode == 0
 	beqz	$t1, PopGP_\@
 
 	/* Pop FP registers. */
@@ -328,7 +326,6 @@ PopVecLasx_\@:
 	xvld	$xr\i, $sp, (TF_VREGS + \i * 32)
 	.endr
 PopGP_\@:
-.endif
 	/* Pop GP registers. */
 	ld.d    $ra, $sp, TF_RA
 	ld.d    $tp, $sp, TF_TP

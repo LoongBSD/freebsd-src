@@ -248,6 +248,8 @@ virtdone:
 	sub.d		$s2, $s2, $t0
 	csrwr		$s2, LOONGARCH_CSR_PGDL		/* disable low half identity map*/
 
+	SET_KERNEL_EUEN($t0, $t1)
+
 	move	$a0, $sp
 	bl	_C_LABEL(initloongarch) /* Off we go */
 	bl	_C_LABEL(mi_startup)
@@ -551,6 +553,8 @@ svirtdone:
 	/* Setup stack pointer */
 	la.pcrel	$t0, bootstack
 	ld.d	$sp, $t0, 0
+
+	SET_KERNEL_EUEN($t0, $t1)
 
 	bl	init_secondary
 END(mpentry)

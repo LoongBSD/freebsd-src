@@ -53,6 +53,29 @@
 	ld.d	tmp, tmp, TD_PCB;		/* Load the pcb */	\
 	st.d	handler, tmp, PCB_ONFAULT	/* Set the handler */
 
+/*
+ * Kernel C is built for the compiler default ISA level: LSX enabled, LASX
+ * disabled (see sys/conf/kern.mk), so FP and LSX must be usable whenever
+ * kernel code runs -- a compiler generated vector instruction would
+ * otherwise take an LSXDIS trap in supervisor mode, which is fatal.  LSXEN
+ * is only set where CPUCFG2 reports LSX, so a kernel built for the bare
+ * baseline ISA still boots on a CPU without SIMD.  LASXEN is left alone:
+ * the kernel never issues LASX, and clearing a bit the user set could lose
+ * state the hardware does not keep across an ASXE 0->1 transition.  The
+ * EUEN in force when the kernel was entered stays in the trapframe and is
+ * restored on the way out, so the user's lazy FP/LSX enabling is
+ * unaffected.  Clobbers both temporaries.
+ */
+#define	SET_KERNEL_EUEN(t0, t1)						\
+	li.d	t0, CSR_EUEN_FPEN;					\
+	li.w	t1, LOONGARCH_CPUCFG2;					\
+	cpucfg	t1, t1;							\
+	andi	t1, t1, (1 << 6)	/* CPUCFG2.LSX */;		\
+	beqz	t1, 1f;							\
+	ori	t0, t0, CSR_EUEN_LSXEN;					\
+1:									\
+	csrxchg	t0, t0, LOONGARCH_CSR_EUEN
+
 /* do nothing */
 #define	ENTER_USER_ACCESS(tmp)
 

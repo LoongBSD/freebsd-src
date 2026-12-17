@@ -551,32 +551,30 @@ it becomes
 for
 .Xr clang 1 .
 The default,
-.Dq Cm loongarch64 ,
-is the baseline ISA and enables no SIMD.
+.Dq Cm la64v1.0 ,
+is the LoongArch V1.0 architecture level and enables LSX, matching what
+.Xr clang 1
+enables on 64-bit LoongArch without an explicit
+.Fl march
+and what GCC uses for the lp64d ABI.
 .Dq Cm la464
 and
 .Dq Cm la664
 enable LSX and LASX; the latter also assumes the LA664-only extensions
 .Pq frecipe , lam-bh , lamcas , ld-seq-sa , div32 , scq .
-The architecture levels
-.Dq Cm la64v1.0
-and
+The architecture level
 .Dq Cm la64v1.1
-enable LSX, the latter together with those LA664-only extensions.
+enables LSX together with those LA664-only extensions.
+.Cm loongarch64
+is the bare baseline ISA with no SIMD; set it on CPUs that lack LSX such
+as the LA264.
 Binaries built for any of these require a matching CPU.
-Without an explicit
-.Fl march
-.Xr clang 1
-enables LSX but not LASX on
-.Cm loongarch64 ;
-the build system always passes one, so base system binaries inherit
-neither.
+LASX is only enabled when requested.
 The kernel is built with
-.Fl mno-lsx
-and
 .Fl mno-lasx
 regardless of
-.Dv CPUTYPE .
+.Dv CPUTYPE :
+like the compilers it keeps LSX enabled and never uses LASX.
 .It Dv TARGET
 Used to set
 .Dv MACHINE
