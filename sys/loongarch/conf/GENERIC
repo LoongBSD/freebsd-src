@@ -175,3 +175,21 @@ device		firmware	# firmware assist module
 # Note that 'bpf' is required for DHCP.
 device		bpf		# Berkeley packet filter
 
+device          acpi
+device          ls7a_rtc
+device          ahci
+device          mii
+device          rgephy
+options         HZ=100
+options         KDB
+options         DDB
+options        KDTRACE_FRAME           # Ensure frames are compiled in
+options        KDTRACE_HOOKS           # Kernel DTrace hooks
+device         dtrace
+device         dtrace_profile
+device         dtrace_sdt
+device         dtrace_fbt
+device         dtrace_systrace
+device         dtrace_prototype
+device         dtraceall
+
