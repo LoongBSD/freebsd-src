@@ -461,7 +461,15 @@ static const char *apic_types[] = {
     [ACPI_MADT_TYPE_GENERIC_DISTRIBUTOR] = "GIC Distributor Structure",
     [ACPI_MADT_TYPE_GENERIC_MSI_FRAME] = "GICv2m MSI Frame",
     [ACPI_MADT_TYPE_GENERIC_REDISTRIBUTOR] = "GIC Redistributor Structure",
-    [ACPI_MADT_TYPE_GENERIC_TRANSLATOR] = "GIC ITS Structure"
+    [ACPI_MADT_TYPE_GENERIC_TRANSLATOR] = "GIC ITS Structure",
+    [ACPI_MADT_TYPE_MULTIPROC_WAKEUP] = "Multiprocessor Wakeup",
+    [ACPI_MADT_TYPE_CORE_PIC] = "Core PIC",
+    [ACPI_MADT_TYPE_LIO_PIC] = "Legacy I/O PIC",
+    [ACPI_MADT_TYPE_HT_PIC] = "HT PIC",
+    [ACPI_MADT_TYPE_EIO_PIC] = "Extended I/O PIC",
+    [ACPI_MADT_TYPE_MSI_PIC] = "MSI PIC",
+    [ACPI_MADT_TYPE_BIO_PIC] = "Bridge I/O PIC",
+    [ACPI_MADT_TYPE_LPC_PIC] = "LPC PIC"
 };
 
 static const char *platform_int_types[] = { "0 (unknown)", "PMI", "INIT",
@@ -485,6 +493,14 @@ acpi_print_madt(ACPI_SUBTABLE_HEADER *mp)
 	ACPI_MADT_GENERIC_DISTRIBUTOR *gicd;
 	ACPI_MADT_GENERIC_REDISTRIBUTOR *gicr;
 	ACPI_MADT_GENERIC_TRANSLATOR *gict;
+	ACPI_MADT_CORE_PIC *core;
+	ACPI_MADT_LIO_PIC *lio;
+	ACPI_MADT_HT_PIC *ht;
+	ACPI_MADT_EIO_PIC *eio;
+	ACPI_MADT_MSI_PIC *msi;
+	ACPI_MADT_BIO_PIC *bio;
+	ACPI_MADT_LPC_PIC *lpc;
+	u_int i;
 
 	if (mp->Type < nitems(apic_types))
 		printf("\tType=%s\n", apic_types[mp->Type]);
@@ -590,6 +606,63 @@ acpi_print_madt(ACPI_SUBTABLE_HEADER *mp)
 		gict = (ACPI_MADT_GENERIC_TRANSLATOR *)mp;
 		printf("\tGIC ITS ID=%d\n", gict->TranslationId);
 		printf("\tBase ADDR=%016jx\n", (uintmax_t)gict->BaseAddress);
+		break;
+	case ACPI_MADT_TYPE_CORE_PIC:
+		core = (ACPI_MADT_CORE_PIC *)mp;
+		printf("\tVersion=%d\n", (u_int)core->Version);
+		printf("\tProcessor ID=%d\n", core->ProcessorId);
+		printf("\tCore ID=%d\n", core->CoreId);
+		printf("\tFlags=0x%x\n", core->Flags);
+		break;
+	case ACPI_MADT_TYPE_LIO_PIC:
+		lio = (ACPI_MADT_LIO_PIC *)mp;
+		printf("\tVersion=%d\n", (u_int)lio->Version);
+		printf("\tADDR=0x%016jx\n", (uintmax_t)lio->Address);
+		printf("\tSIZE=%d\n", (u_int)lio->Size);
+		printf("\tCascade=");
+		for (i = 0; i < nitems(lio->Cascade); i++)
+			printf("%s%d", i == 0 ? "" : ",", lio->Cascade[i]);
+		printf("\n\tCascadeMap=%d,%d\n", lio->CascadeMap[0],
+		    lio->CascadeMap[1]);
+		break;
+	case ACPI_MADT_TYPE_HT_PIC:
+		ht = (ACPI_MADT_HT_PIC *)mp;
+		printf("\tVersion=%d\n", (u_int)ht->Version);
+		printf("\tADDR=0x%016jx\n", (uintmax_t)ht->Address);
+		printf("\tSIZE=%d\n", (u_int)ht->Size);
+		printf("\tCascade=");
+		for (i = 0; i < nitems(ht->Cascade); i++)
+			printf("%s%d", i == 0 ? "" : ",", ht->Cascade[i]);
+		printf("\n");
+		break;
+	case ACPI_MADT_TYPE_EIO_PIC:
+		eio = (ACPI_MADT_EIO_PIC *)mp;
+		printf("\tVersion=%d\n", (u_int)eio->Version);
+		printf("\tCascade=%d\n", (u_int)eio->Cascade);
+		printf("\tNode=%d\n", (u_int)eio->Node);
+		printf("\tNodeMap=0x%016jx\n", (uintmax_t)eio->NodeMap);
+		break;
+	case ACPI_MADT_TYPE_MSI_PIC:
+		msi = (ACPI_MADT_MSI_PIC *)mp;
+		printf("\tVersion=%d\n", (u_int)msi->Version);
+		printf("\tMSG ADDR=0x%016jx\n", (uintmax_t)msi->MsgAddress);
+		printf("\tSTART=%d\n", msi->Start);
+		printf("\tCOUNT=%d\n", msi->Count);
+		break;
+	case ACPI_MADT_TYPE_BIO_PIC:
+		bio = (ACPI_MADT_BIO_PIC *)mp;
+		printf("\tVersion=%d\n", (u_int)bio->Version);
+		printf("\tADDR=0x%016jx\n", (uintmax_t)bio->Address);
+		printf("\tSIZE=%d\n", (u_int)bio->Size);
+		printf("\tID=%d\n", (u_int)bio->Id);
+		printf("\tINT BASE=%d\n", (u_int)bio->GsiBase);
+		break;
+	case ACPI_MADT_TYPE_LPC_PIC:
+		lpc = (ACPI_MADT_LPC_PIC *)mp;
+		printf("\tVersion=%d\n", (u_int)lpc->Version);
+		printf("\tADDR=0x%016jx\n", (uintmax_t)lpc->Address);
+		printf("\tSIZE=%d\n", (u_int)lpc->Size);
+		printf("\tCascade=%d\n", (u_int)lpc->Cascade);
 		break;
 	}
 }
