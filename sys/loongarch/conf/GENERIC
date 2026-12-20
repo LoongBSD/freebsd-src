@@ -126,13 +126,13 @@ options 	HID_DEBUG	# enable debug msgs
 device		hid		# Generic HID support
 
 # DTrace support
-# device	dtrace
-# device	dtrace_profile
-# device	dtrace_sdt
-# device	dtrace_fbt
-# device	dtrace_systrace
-# device	dtrace_prototype
-# device	dtraceall
+device		dtrace
+device		dtrace_profile
+device		dtrace_sdt
+device		dtrace_fbt
+device		dtrace_systrace
+device		dtrace_prototype
+device		dtraceall
 
 # Serial (COM) ports
 device		uart		# Generic UART driver

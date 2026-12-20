@@ -232,8 +232,59 @@ dtrace_getustackdepth(void)
 void
 dtrace_getufpstack(uint64_t *pcstack, uint64_t *fpstack, int pcstack_limit)
 {
+	proc_t *p;
+	struct trapframe *tf;
+	volatile uint16_t *flags;
+	uintptr_t pc, fp;
 
-	printf("IMPLEMENT ME: %s\n", __func__);
+	flags = (volatile uint16_t *)&cpu_core[curcpu].cpuc_dtrace_flags;
+	if (*flags & CPU_DTRACE_FAULT)
+		return;
+	if (pcstack_limit <= 0)
+		return;
+
+	p = curproc;
+	if (p == NULL || (tf = curthread->td_frame) == NULL)
+		goto zero;
+
+	*pcstack++ = (uint64_t)p->p_pid;
+	pcstack_limit--;
+	if (pcstack_limit <= 0)
+		return;
+
+	pc = tf->tf_era;
+	fp = tf->tf_fp;
+
+	if (DTRACE_CPUFLAG_ISSET(CPU_DTRACE_ENTRY)) {
+		/* The frame pointer has not been pushed yet. */
+		*pcstack++ = (uint64_t)pc;
+		*fpstack++ = 0;
+		pcstack_limit--;
+		if (pcstack_limit <= 0)
+			return;
+		pc = tf->tf_ra;
+	}
+
+	while (pc != 0) {
+		*pcstack++ = (uint64_t)pc;
+		*fpstack++ = fp;
+		pcstack_limit--;
+		if (pcstack_limit <= 0 || fp == 0)
+			break;
+
+		/* LoongArch frame: fp[-2] = caller fp, fp[-1] = return pc. */
+		pc = dtrace_fuword64((void *)(fp - sizeof(uint64_t)));
+		fp = dtrace_fuword64((void *)(fp - 2 * sizeof(uint64_t)));
+
+		if (*flags & CPU_DTRACE_FAULT) {
+			*flags &= ~CPU_DTRACE_FAULT;
+			break;
+		}
+	}
+
+zero:
+	while (pcstack_limit-- > 0)
+		*pcstack++ = 0;
 }
 
 uint64_t

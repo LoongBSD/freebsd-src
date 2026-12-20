@@ -74,7 +74,8 @@ MODULE_DEPEND(dtraceall, dtnfscl, 1, 1, 1);
     defined(__loongarch__) || defined(__powerpc__) || defined(__riscv)
 MODULE_DEPEND(dtraceall, fbt, 1, 1, 1);
 #endif
-#if defined(__amd64__) || defined(__aarch64__) || defined(__riscv)
+#if defined(__aarch64__) || defined(__amd64__) || defined(__loongarch__) || \
+    defined(__riscv)
 MODULE_DEPEND(dtraceall, kinst, 1, 1, 1);
 #endif
 #if defined(__amd64__) || defined(__loongarch__) || defined(__powerpc__)
