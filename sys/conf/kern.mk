@@ -156,8 +156,12 @@ CFLAGS+=	-mno-relax
 
 #
 # For LoongArch we keep hardware floating-point (lp64d) but disable implicit
-# LSX/LASX SIMD code generation in the kernel.  Explicit vector context-switch
-# or runtime-dispatched assembly remains allowed by the assembler.
+# LSX/LASX SIMD code generation in the kernel.  This matters when CPUTYPE
+# selects an -march= that implies SIMD (la464, la664, la64v1.0): without the
+# gate, auto-vectorisation can put vst/vld outside the EUEN-guarded context
+# switch paths, and an INE in kernel mode is a panic.  Explicit vector
+# context-switch or runtime-dispatched assembly remains allowed by the
+# assembler.
 #
 .if ${MACHINE_CPUARCH} == "loongarch"
 CFLAGS+=	-mno-lsx -mno-lasx
