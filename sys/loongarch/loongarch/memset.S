@@ -7,9 +7,9 @@
 #include <machine/asm.h>
 
 /*
- * void *memset(void *dst, int c, size_t len)
+ * void *memset_std(void *dst, int c, size_t len)
  */
-ENTRY(memset)
+ENTRY(memset_std)
 	beqz		$a2, .Lmemset_ret
 	move		$a3, $a0
 
@@ -100,4 +100,80 @@ ENTRY(memset)
 	st.b		$t0, $a3, 0
 .Lmemset_ret:
 	jr		$ra
-END(memset)
+END(memset_std)
+
+#ifdef __loongarch_sx
+ENTRY(memset_lsx)
+	li.d		$t2, 16
+	bltu		$a2, $t2, memset_std
+	move		$a3, $a0
+	vreplgr2vr.b	$vr0, $a1
+	add.d		$t1, $a3, $a2
+	li.d		$t2, 64
+	bltu		$t2, $a2, .Llsx_memset_gt64
+
+	vst		$vr0, $a3, 0
+	vst		$vr0, $t1, -16
+	li.d		$t2, 32
+	bgeu		$t2, $a2, .Llsx_memset_ret
+	vst		$vr0, $a3, 16
+	vst		$vr0, $t1, -32
+	jr		$ra
+
+.Llsx_memset_gt64:
+	vst		$vr0, $a3, 0
+	addi.d		$a3, $a3, 16
+	bstrins.d	$a3, $zero, 3, 0
+	addi.d		$t3, $t1, -64
+	bgeu		$a3, $t3, .Llsx_memset_tail64
+.Llsx_memset_loop64:
+	vst		$vr0, $a3, 0
+	vst		$vr0, $a3, 16
+	vst		$vr0, $a3, 32
+	vst		$vr0, $a3, 48
+	addi.d		$a3, $a3, 64
+	bltu		$a3, $t3, .Llsx_memset_loop64
+.Llsx_memset_tail64:
+	vst		$vr0, $t1, -64
+	vst		$vr0, $t1, -48
+	vst		$vr0, $t1, -32
+	vst		$vr0, $t1, -16
+.Llsx_memset_ret:
+	jr		$ra
+END(memset_lsx)
+#endif
+
+#ifdef __loongarch_asx
+ENTRY(memset_lasx)
+	li.d		$t2, 32
+	bltu		$a2, $t2, .Llasx_memset_lsx
+	move		$a3, $a0
+	xvreplgr2vr.b	$xr0, $a1
+	add.d		$t1, $a3, $a2
+	li.d		$t2, 64
+	bltu		$t2, $a2, .Llasx_memset_gt64
+
+	xvst		$xr0, $a3, 0
+	xvst		$xr0, $t1, -32
+	jr		$ra
+
+.Llasx_memset_gt64:
+	xvst		$xr0, $a3, 0
+	addi.d		$a3, $a3, 32
+	bstrins.d	$a3, $zero, 4, 0
+	addi.d		$t3, $t1, -64
+	bgeu		$a3, $t3, .Llasx_memset_tail64
+.Llasx_memset_loop64:
+	xvst		$xr0, $a3, 0
+	xvst		$xr0, $a3, 32
+	addi.d		$a3, $a3, 64
+	bltu		$a3, $t3, .Llasx_memset_loop64
+.Llasx_memset_tail64:
+	xvst		$xr0, $t1, -64
+	xvst		$xr0, $t1, -32
+	jr		$ra
+
+.Llasx_memset_lsx:
+	b		memset_lsx
+END(memset_lasx)
+#endif

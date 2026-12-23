@@ -177,6 +177,10 @@ get_cyclecount(void)
 	return (rdcycle());
 }
 
+#define	MEMSET_EARLY_FUNC	memset_std
+#define	MEMCPY_EARLY_FUNC	memcpy_std
+#define	MEMMOVE_EARLY_FUNC	memmove_std
+
 #endif /* _KERNEL */
 
 #endif /* !LOCORE && !__ASSEMBLER__ */

@@ -421,7 +421,7 @@ check_pcrel_range(u_long rtype, int64_t val, int bits)
 
 static int
 elf_reloc_internal(linker_file_t lf, Elf_Addr relocbase, const void *data,
-    int type, int local, elf_lookup_fn lookup)
+    int type, int local, bool late_ifunc, elf_lookup_fn lookup)
 {
 	Elf_Size rtype, symidx;
 	const Elf_Rela *rela;
@@ -459,6 +459,11 @@ elf_reloc_internal(linker_file_t lf, Elf_Addr relocbase, const void *data,
 		printf("%s:%d unknown reloc type %d\n",
 		    __FUNCTION__, __LINE__, type);
 		return (-1);
+	}
+
+	if (late_ifunc) {
+		if (rtype != R_LARCH_IRELATIVE)
+			return (0);
 	}
 
 	switch (rtype) {
@@ -1027,7 +1032,7 @@ elf_reloc(linker_file_t lf, Elf_Addr relocbase, const void *data, int type,
     elf_lookup_fn lookup)
 {
 
-	return (elf_reloc_internal(lf, relocbase, data, type, 0, lookup));
+	return (elf_reloc_internal(lf, relocbase, data, type, 0, false, lookup));
 }
 
 int
@@ -1035,7 +1040,15 @@ elf_reloc_local(linker_file_t lf, Elf_Addr relocbase, const void *data,
     int type, elf_lookup_fn lookup)
 {
 
-	return (elf_reloc_internal(lf, relocbase, data, type, 1, lookup));
+	return (elf_reloc_internal(lf, relocbase, data, type, 1, false, lookup));
+}
+
+int
+elf_reloc_late(linker_file_t lf, Elf_Addr relocbase, const void *data,
+    int type, elf_lookup_fn lookup)
+{
+
+	return (elf_reloc_internal(lf, relocbase, data, type, 0, true, lookup));
 }
 
 int

@@ -7,13 +7,13 @@
 #include <machine/asm.h>
 
 /*
- * void *memmove(void *dst, const void *src, size_t len)
- * void *memcpy(void *dst, const void *src, size_t len)
+ * void *memmove_std(void *dst, const void *src, size_t len)
+ * void *memcpy_std(void *dst, const void *src, size_t len)
  *
  * Overlap-safe for all sizes using unaligned doubleword loads/stores.
  * Preserves original $a0 as the return value.
  */
-ENTRY(memmove)
+ENTRY(memmove_std)
 	move		$a3, $a0
 	li.d		$t8, 64
 	bgeu		$t8, $a2, .Lcopy_le64
@@ -149,7 +149,159 @@ ENTRY(memmove)
 	st.b		$t0, $a3, 0
 .Lcopy_ret:
 	jr		$ra
-END(memmove)
+END(memmove_std)
 
-	.globl	memcpy
-	.set	memcpy, memmove
+	.globl	memcpy_std
+	.set	memcpy_std, memmove_std
+
+#ifdef __loongarch_sx
+ENTRY(memmove_lsx)
+	move		$a3, $a0
+	li.d		$t8, 64
+	bgeu		$t8, $a2, .Llsx_le64
+
+	sub.d		$t0, $a0, $a1
+	beqz		$t0, .Llsx_ret
+	bltu		$t0, $a2, .Llsx_backward
+
+.Llsx_forward:
+	vld		$vr0, $a1, 0
+	vld		$vr1, $a1, 16
+	vld		$vr2, $a1, 32
+	vld		$vr3, $a1, 48
+	addi.d		$a1, $a1, 64
+	vst		$vr0, $a3, 0
+	vst		$vr1, $a3, 16
+	vst		$vr2, $a3, 32
+	vst		$vr3, $a3, 48
+	addi.d		$a3, $a3, 64
+	addi.d		$a2, $a2, -64
+	bgeu		$a2, $t8, .Llsx_forward
+	b		.Llsx_le64
+
+.Llsx_backward:
+	add.d		$a4, $a1, $a2
+	add.d		$a5, $a3, $a2
+.Llsx_backward_loop:
+	addi.d		$a4, $a4, -64
+	addi.d		$a5, $a5, -64
+	vld		$vr0, $a4, 0
+	vld		$vr1, $a4, 16
+	vld		$vr2, $a4, 32
+	vld		$vr3, $a4, 48
+	vst		$vr0, $a5, 0
+	vst		$vr1, $a5, 16
+	vst		$vr2, $a5, 32
+	vst		$vr3, $a5, 48
+	addi.d		$a2, $a2, -64
+	bgeu		$a2, $t8, .Llsx_backward_loop
+
+.Llsx_le64:
+	beqz		$a2, .Llsx_ret
+	add.d		$a4, $a1, $a2
+	add.d		$a5, $a3, $a2
+
+	li.d		$t8, 32
+	bltu		$t8, $a2, .Llsx_33_64
+
+	li.d		$t8, 16
+	bltu		$a2, $t8, .Llsx_lt16
+	vld		$vr0, $a1, 0
+	vld		$vr1, $a4, -16
+	vst		$vr0, $a3, 0
+	vst		$vr1, $a5, -16
+	jr		$ra
+
+.Llsx_33_64:
+	vld		$vr0, $a1, 0
+	vld		$vr1, $a1, 16
+	vld		$vr2, $a4, -32
+	vld		$vr3, $a4, -16
+	vst		$vr0, $a3, 0
+	vst		$vr1, $a3, 16
+	vst		$vr2, $a5, -32
+	vst		$vr3, $a5, -16
+	jr		$ra
+
+.Llsx_lt16:
+	li.d		$t8, 8
+	bltu		$a2, $t8, .Llsx_lt8
+	ld.d		$t0, $a1, 0
+	ld.d		$t1, $a4, -8
+	st.d		$t0, $a3, 0
+	st.d		$t1, $a5, -8
+	jr		$ra
+
+.Llsx_lt8:
+	andi		$t8, $a2, 4
+	beqz		$t8, .Llsx_lt4
+	ld.w		$t0, $a1, 0
+	ld.w		$t1, $a4, -4
+	st.w		$t0, $a3, 0
+	st.w		$t1, $a5, -4
+	jr		$ra
+
+.Llsx_lt4:
+	andi		$t8, $a2, 2
+	beqz		$t8, .Llsx_1
+	ld.h		$t0, $a1, 0
+	ld.h		$t1, $a4, -2
+	st.h		$t0, $a3, 0
+	st.h		$t1, $a5, -2
+	jr		$ra
+
+.Llsx_1:
+	ld.b		$t0, $a1, 0
+	st.b		$t0, $a3, 0
+.Llsx_ret:
+	jr		$ra
+END(memmove_lsx)
+
+	.globl	memcpy_lsx
+	.set	memcpy_lsx, memmove_lsx
+#endif
+
+#ifdef __loongarch_asx
+ENTRY(memmove_lasx)
+	move		$a3, $a0
+	li.d		$t8, 64
+	bgeu		$t8, $a2, .Llasx_le64
+
+	sub.d		$t0, $a0, $a1
+	beqz		$t0, .Llasx_ret
+	bltu		$t0, $a2, .Llasx_backward
+
+.Llasx_forward:
+	xvld		$xr0, $a1, 0
+	xvld		$xr1, $a1, 32
+	addi.d		$a1, $a1, 64
+	xvst		$xr0, $a3, 0
+	xvst		$xr1, $a3, 32
+	addi.d		$a3, $a3, 64
+	addi.d		$a2, $a2, -64
+	bgeu		$a2, $t8, .Llasx_forward
+	b		.Llasx_le64
+
+.Llasx_backward:
+	add.d		$a4, $a1, $a2
+	add.d		$a5, $a3, $a2
+.Llasx_backward_loop:
+	addi.d		$a4, $a4, -64
+	addi.d		$a5, $a5, -64
+	xvld		$xr0, $a4, 0
+	xvld		$xr1, $a4, 32
+	xvst		$xr0, $a5, 0
+	xvst		$xr1, $a5, 32
+	addi.d		$a2, $a2, -64
+	bgeu		$a2, $t8, .Llasx_backward_loop
+
+.Llasx_le64:
+	b		.Llsx_le64
+
+.Llasx_ret:
+	jr		$ra
+END(memmove_lasx)
+
+	.globl	memcpy_lasx
+	.set	memcpy_lasx, memmove_lasx
+#endif

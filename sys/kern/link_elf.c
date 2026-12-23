@@ -2183,7 +2183,7 @@ link_elf_ireloc(void)
 	TSEXIT();
 }
 
-#if defined(__aarch64__) || defined(__amd64__)
+#if defined(__aarch64__) || defined(__amd64__) || defined(__loongarch__)
 void
 link_elf_late_ireloc(void)
 {

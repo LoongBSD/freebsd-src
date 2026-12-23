@@ -312,7 +312,7 @@ la_read_iocsr_str(uint32_t reg, char *dst, size_t maxlen)
 	if (n > sizeof(raw))
 		n = sizeof(raw);
 
-	memcpy(dst, &raw, n);
+	memcpy_early(dst, &raw, n);
 	dst[n] = '\0';
 
 	for (i = 0; i < n; i++) {
@@ -532,7 +532,7 @@ la_cpu_probe(u_int cpu)
 	KASSERT(cpu < MAXCPU, ("%s: invalid cpu %u", __func__, cpu));
 
 	caps = &la_cpus[cpu];
-	memset(caps, 0, sizeof(*caps));
+	memset_early(caps, 0, sizeof(*caps));
 
 	la_probe_id(caps);
 	la_probe_isa_features(caps);

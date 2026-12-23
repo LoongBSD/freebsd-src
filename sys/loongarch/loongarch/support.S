@@ -250,11 +250,11 @@ ENTRY(longjmp)
 END(longjmp)
 
 /*
- * void pagezero(void *p)
+ * void pagezero_std(void *p)
  *
  * Zero a page-aligned PAGE_SIZE region using 64-byte unrolled doubleword stores.
  */
-ENTRY(pagezero)
+ENTRY(pagezero_std)
 	li.d	$a1, PAGE_SIZE
 	add.d	$a1, $a0, $a1
 1:
@@ -269,15 +269,15 @@ ENTRY(pagezero)
 	addi.d	$a0, $a0, 64
 	bne	$a0, $a1, 1b
 	jr	$ra
-END(pagezero)
+END(pagezero_std)
 
 /*
- * void pagecopy(void *s, void *d)
+ * void pagecopy_std(void *s, void *d)
  *
  * Copy a page-aligned PAGE_SIZE region from s ($a0) to d ($a1) using
  * 64-byte unrolled doubleword loads and stores.
  */
-ENTRY(pagecopy)
+ENTRY(pagecopy_std)
 	li.d	$a2, PAGE_SIZE
 	add.d	$a2, $a0, $a2
 1:
@@ -301,4 +301,66 @@ ENTRY(pagecopy)
 	addi.d	$a1, $a1, 64
 	bne	$a0, $a2, 1b
 	jr	$ra
-END(pagecopy)
+END(pagecopy_std)
+
+#ifdef __loongarch_sx
+ENTRY(pagezero_lsx)
+	li.d	$a1, PAGE_SIZE
+	add.d	$a1, $a0, $a1
+	vxor.v	$vr0, $vr0, $vr0
+1:
+	vst	$vr0, $a0, 0
+	vst	$vr0, $a0, 16
+	vst	$vr0, $a0, 32
+	vst	$vr0, $a0, 48
+	addi.d	$a0, $a0, 64
+	bne	$a0, $a1, 1b
+	jr	$ra
+END(pagezero_lsx)
+
+ENTRY(pagecopy_lsx)
+	li.d	$a2, PAGE_SIZE
+	add.d	$a2, $a0, $a2
+1:
+	vld	$vr0, $a0, 0
+	vld	$vr1, $a0, 16
+	vld	$vr2, $a0, 32
+	vld	$vr3, $a0, 48
+	addi.d	$a0, $a0, 64
+	vst	$vr0, $a1, 0
+	vst	$vr1, $a1, 16
+	vst	$vr2, $a1, 32
+	vst	$vr3, $a1, 48
+	addi.d	$a1, $a1, 64
+	bne	$a0, $a2, 1b
+	jr	$ra
+END(pagecopy_lsx)
+#endif
+
+#ifdef __loongarch_asx
+ENTRY(pagezero_lasx)
+	li.d	$a1, PAGE_SIZE
+	add.d	$a1, $a0, $a1
+	xvxor.v	$xr0, $xr0, $xr0
+1:
+	xvst	$xr0, $a0, 0
+	xvst	$xr0, $a0, 32
+	addi.d	$a0, $a0, 64
+	bne	$a0, $a1, 1b
+	jr	$ra
+END(pagezero_lasx)
+
+ENTRY(pagecopy_lasx)
+	li.d	$a2, PAGE_SIZE
+	add.d	$a2, $a0, $a2
+1:
+	xvld	$xr0, $a0, 0
+	xvld	$xr1, $a0, 32
+	addi.d	$a0, $a0, 64
+	xvst	$xr0, $a1, 0
+	xvst	$xr1, $a1, 32
+	addi.d	$a1, $a1, 64
+	bne	$a0, $a2, 1b
+	jr	$ra
+END(pagecopy_lasx)
+#endif

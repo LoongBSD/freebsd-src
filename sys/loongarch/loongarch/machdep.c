@@ -75,9 +75,12 @@
 #include <vm/vm_pager.h>
 
 #include <machine/cpu.h>
+#include <machine/elf.h>
+#include <machine/ifunc.h>
 #include <machine/intr.h>
 #include <machine/kdb.h>
 #include <machine/machdep.h>
+#include <machine/md_var.h>
 #include <machine/metadata.h>
 #include <machine/pcb.h>
 #include <machine/pte.h>
@@ -167,6 +170,15 @@ cpu_startup(void *dummy)
 }
 
 SYSINIT(cpu, SI_SUB_CPU, SI_ORDER_FIRST, cpu_startup, NULL);
+
+static void
+late_ifunc_resolve(void *dummy __unused)
+{
+	link_elf_late_ireloc();
+}
+
+SYSINIT(late_ifunc_resolve, SI_SUB_CPU, SI_ORDER_FIFTH, late_ifunc_resolve,
+    NULL);
 
 int
 cpu_idle_wakeup(int cpu)
@@ -819,7 +831,7 @@ fake_preload_metadata(struct loongarch_bootparams *bp)
 	uint32_t ssize;						\
 	ssize = strlen(str) + 1;				\
 	PRELOAD_PUSH_VALUE(uint32_t, ssize);			\
-	strcpy(((char *)fake_preload + fake_size), str);	\
+	memcpy_early(((char *)fake_preload + fake_size), str, ssize); \
 	fake_size += ssize;					\
 	fake_size = roundup(fake_size, sizeof(u_long));		\
 } while (0)
@@ -846,7 +858,7 @@ fake_preload_metadata(struct loongarch_bootparams *bp)
 	PRELOAD_PUSH_VALUE(uint32_t, sizeof(vm_offset_t));
 	PRELOAD_PUSH_VALUE(vm_offset_t, lastaddr);
 	dtb_size = fdt_totalsize(bp->dtbp_virt);
-	memmove((void *)lastaddr, (const void *)bp->dtbp_virt, dtb_size);
+	memmove_early((void *)lastaddr, (const void *)bp->dtbp_virt, dtb_size);
 	lastaddr = roundup(lastaddr + dtb_size, sizeof(int));
 
 	PRELOAD_PUSH_VALUE(uint32_t, MODINFO_METADATA | MODINFOMD_KERNEND);
@@ -900,7 +912,9 @@ parse_metadata(void)
 #ifdef DDB
 	vm_offset_t ksym_start, ksym_end;
 #endif
+#ifdef FDT
 	char *kern_envp;
+#endif
 
 	/* Find the kernel address */
 	kmdp = preload_search_by_type("elf kernel");
@@ -911,11 +925,9 @@ parse_metadata(void)
 	/* Read the boot metadata */
 	boothowto = MD_FETCH(kmdp, MODINFOMD_HOWTO, int);
 	lastaddr = MD_FETCH(kmdp, MODINFOMD_KERNEND, vm_offset_t);
+#ifdef FDT
 	kern_envp = MD_FETCH(kmdp, MODINFOMD_ENVP, char *);
-	if (kern_envp != NULL)
-		init_static_kenv(kern_envp, 0);
-	else
-		init_static_kenv(static_kenv, sizeof(static_kenv));
+#endif
 #ifdef DDB
 	ksym_start = MD_FETCH(kmdp, MODINFOMD_SSYM, uintptr_t);
 	ksym_end = MD_FETCH(kmdp, MODINFOMD_ESYM, uintptr_t);
@@ -1002,16 +1014,9 @@ initloongarch(struct loongarch_bootparams *bp)
 
 	TSRAW(&thread0, TS_ENTER, __func__, NULL);
 
-	/* Set the pcpu data, this is needed by pmap_bootstrap */
+	/* Set the pcpu pointer before ifuncs are resolved. */
 	pcpup = &__pcpu[0];
-	pcpu_init(pcpup, 0, sizeof(struct pcpu));
-
-	/* Set the pcpu pointer */
 	__asm __volatile("move $r21, %0" :: "r"(pcpup));
-
-	la_csr_write64((uint64_t)pcpup, PERCPU_BASE_KSAVE);
-
-	PCPU_SET(curthread, &thread0);
 
 	/* Parse the boot metadata. */
 	if (bp->modulep != 0) {
@@ -1023,16 +1028,34 @@ initloongarch(struct loongarch_bootparams *bp)
 		panic("No boot metadata and no FDT support");
 #endif
 	}
-	lastaddr = parse_metadata();
-
-	/* set boot cpu id to 0 */
-	boot_cpu = 0;
 
 	kmdp = preload_search_by_type("elf kernel");
 	if (kmdp == NULL)
 		kmdp = preload_search_by_type("elf64 kernel");
 	/* Initialize the global preload_kmdp for consumers (e.g. vt_efifb). */
 	preload_kmdp = kmdp;
+
+	env = MD_FETCH(kmdp, MODINFOMD_ENVP, char *);
+	if (env != NULL)
+		init_static_kenv(env, 0);
+	else
+		init_static_kenv(static_kenv, sizeof(static_kenv));
+
+	/* Identify CPU/ISA features. */
+	la_cpu_probe(0);
+	sched_instance_select();
+
+	link_elf_ireloc();
+
+	/* Set the pcpu data, this is needed by pmap_bootstrap */
+	pcpu_init(pcpup, 0, sizeof(struct pcpu));
+	la_csr_write64((uint64_t)pcpup, PERCPU_BASE_KSAVE);
+	PCPU_SET(curthread, &thread0);
+
+	lastaddr = parse_metadata();
+
+	/* set boot cpu id to 0 */
+	boot_cpu = 0;
 
 	efi_systbl_phys = MD_FETCH(kmdp, MODINFOMD_FW_HANDLE, vm_paddr_t);
 
@@ -1062,10 +1085,6 @@ initloongarch(struct loongarch_bootparams *bp)
 	if (efifb != NULL)
 		physmem_exclude_region(efifb->fb_addr, efifb->fb_size,
 		    EXFLAG_NOALLOC);
-	/*
-	 * Identify CPU/ISA features.
-	 */
-	la_cpu_probe(0);
 
 	/* setup EENTRY */
 	la_csr_write64((uint64_t)cpu_exception_handler, LA_CSR_EENTRY);
@@ -1075,10 +1094,6 @@ initloongarch(struct loongarch_bootparams *bp)
 
 	/* pt walker init */
 	pt_walker_init(0);
-
-	sched_instance_select();
-
-	link_elf_ireloc();
 
 	/* Do basic tuning, hz etc */
 	init_param1();
@@ -1136,4 +1151,90 @@ initloongarch(struct loongarch_bootparams *bp)
 	printf("early boot ok!\n");
 
 	TSEXIT();
+}
+
+#undef memset
+#undef memmove
+#undef memcpy
+#undef memcmp
+
+void	*memcpy_std(void *, const void *, size_t);
+void	*memcpy_lsx(void *, const void *, size_t);
+void	*memcpy_lasx(void *, const void *, size_t);
+void	*memmove_std(void *, const void *, size_t);
+void	*memmove_lsx(void *, const void *, size_t);
+void	*memmove_lasx(void *, const void *, size_t);
+void	*memset_std(void *, int, size_t);
+void	*memset_lsx(void *, int, size_t);
+void	*memset_lasx(void *, int, size_t);
+int	memcmp_std(const void *, const void *, size_t);
+int	memcmp_lsx(const void *, const void *, size_t);
+int	memcmp_lasx(const void *, const void *, size_t);
+void	pagezero_std(void *);
+void	pagezero_lsx(void *);
+void	pagezero_lasx(void *);
+void	pagecopy_std(void *, void *);
+void	pagecopy_lsx(void *, void *);
+void	pagecopy_lasx(void *, void *);
+
+#if defined(__loongarch_asx)
+#define	LA_IFUNC_LASX(name)	do {					\
+	if ((elf_hwcap & (LA_HWCAP_LASX | LA_HWCAP_UAL)) ==		\
+	    (LA_HWCAP_LASX | LA_HWCAP_UAL))				\
+		return (name##_lasx);					\
+} while (0)
+#else
+#define	LA_IFUNC_LASX(name)	do { } while (0)
+#endif
+
+#if defined(__loongarch_sx)
+#define	LA_IFUNC_LSX(name)	do {					\
+	if ((elf_hwcap & (LA_HWCAP_LSX | LA_HWCAP_UAL)) ==		\
+	    (LA_HWCAP_LSX | LA_HWCAP_UAL))				\
+		return (name##_lsx);					\
+} while (0)
+#else
+#define	LA_IFUNC_LSX(name)	do { } while (0)
+#endif
+
+DEFINE_IFUNC(, void *, memset, (void *, int, size_t))
+{
+	LA_IFUNC_LASX(memset);
+	LA_IFUNC_LSX(memset);
+	return (memset_std);
+}
+
+DEFINE_IFUNC(, void *, memmove, (void *, const void *, size_t))
+{
+	LA_IFUNC_LASX(memmove);
+	LA_IFUNC_LSX(memmove);
+	return (memmove_std);
+}
+
+DEFINE_IFUNC(, void *, memcpy, (void *, const void *, size_t))
+{
+	LA_IFUNC_LASX(memcpy);
+	LA_IFUNC_LSX(memcpy);
+	return (memcpy_std);
+}
+
+DEFINE_IFUNC(, int, memcmp, (const void *, const void *, size_t))
+{
+	LA_IFUNC_LASX(memcmp);
+	LA_IFUNC_LSX(memcmp);
+	return (memcmp_std);
+}
+
+DEFINE_IFUNC(, void, pagezero, (void *))
+{
+	LA_IFUNC_LASX(pagezero);
+	LA_IFUNC_LSX(pagezero);
+	return (pagezero_std);
+}
+
+DEFINE_IFUNC(, void, pagecopy, (void *, void *))
+{
+	LA_IFUNC_LASX(pagecopy);
+	LA_IFUNC_LSX(pagecopy);
+	return (pagecopy_std);
 }
