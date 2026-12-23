@@ -43,44 +43,25 @@ copyio_fault_nopcb:
 END(copyio_fault)
 
 /*
- * copycommon - common copy routine
+ * Common prologue/epilogue and scalar tail for copy{in,out}.
  *
  * a0 - Source address
  * a1 - Destination address
  * a2 - Size of copy
  */
-	.macro copycommon
+	.macro copyio_begin
 	la.pcrel	$a6, _C_LABEL(copyio_fault)	/* Get the handler address */
 	SET_FAULT_HANDLER($a6, $a7)	/* Set the handler */
 	ENTER_USER_ACCESS($a7)
+	.endm
 
-	/* Bulk 64-byte (cacheline) unrolled copy. */
-	li.d	$t8, 64
-	bltu	$a2, $t8, 2f
-1:
-	ld.d	$t0, $a0, 0
-	ld.d	$t1, $a0, 8
-	ld.d	$t2, $a0, 16
-	ld.d	$t3, $a0, 24
-	ld.d	$t4, $a0, 32
-	ld.d	$t5, $a0, 40
-	ld.d	$t6, $a0, 48
-	ld.d	$t7, $a0, 56
-	addi.d	$a0, $a0, 64
-	st.d	$t0, $a1, 0
-	st.d	$t1, $a1, 8
-	st.d	$t2, $a1, 16
-	st.d	$t3, $a1, 24
-	st.d	$t4, $a1, 32
-	st.d	$t5, $a1, 40
-	st.d	$t6, $a1, 48
-	st.d	$t7, $a1, 56
-	addi.d	$a1, $a1, 64
-	addi.d	$a2, $a2, -64
-	bgeu	$a2, $t8, 1b
+	.macro copyio_end
+	EXIT_USER_ACCESS($a7)
+	st.d	$zero, $a7, PCB_ONFAULT	/* Clear the handler */
+	.endm
 
+	.macro copytail
 	/* Remaining 8-byte doublewords. */
-2:
 	li.d	$t8, 8
 	bltu	$a2, $t8, 4f
 3:
@@ -113,17 +94,98 @@ END(copyio_fault)
 	ld.b	$t1, $a0, 0
 	st.b	$t1, $a1, 0
 7:
-	EXIT_USER_ACCESS($a7)
-	st.d	$zero, $a7, PCB_ONFAULT	/* Clear the handler */
 	.endm
+
+	.macro copycommon
+	copyio_begin
+
+	/* Bulk 64-byte (cacheline) unrolled copy. */
+	li.d	$t8, 64
+	bltu	$a2, $t8, 2f
+1:
+	ld.d	$t0, $a0, 0
+	ld.d	$t1, $a0, 8
+	ld.d	$t2, $a0, 16
+	ld.d	$t3, $a0, 24
+	ld.d	$t4, $a0, 32
+	ld.d	$t5, $a0, 40
+	ld.d	$t6, $a0, 48
+	ld.d	$t7, $a0, 56
+	addi.d	$a0, $a0, 64
+	st.d	$t0, $a1, 0
+	st.d	$t1, $a1, 8
+	st.d	$t2, $a1, 16
+	st.d	$t3, $a1, 24
+	st.d	$t4, $a1, 32
+	st.d	$t5, $a1, 40
+	st.d	$t6, $a1, 48
+	st.d	$t7, $a1, 56
+	addi.d	$a1, $a1, 64
+	addi.d	$a2, $a2, -64
+	bgeu	$a2, $t8, 1b
+
+2:
+	copytail
+	copyio_end
+	.endm
+
+#ifdef __loongarch_sx
+	.macro copycommon_lsx
+	copyio_begin
+
+	/* Bulk 64-byte (cacheline) unrolled copy. */
+	li.d	$t8, 64
+	bltu	$a2, $t8, 2f
+1:
+	vld	$vr0, $a0, 0
+	vld	$vr1, $a0, 16
+	vld	$vr2, $a0, 32
+	vld	$vr3, $a0, 48
+	addi.d	$a0, $a0, 64
+	vst	$vr0, $a1, 0
+	vst	$vr1, $a1, 16
+	vst	$vr2, $a1, 32
+	vst	$vr3, $a1, 48
+	addi.d	$a1, $a1, 64
+	addi.d	$a2, $a2, -64
+	bgeu	$a2, $t8, 1b
+
+2:
+	copytail
+	copyio_end
+	.endm
+#endif
+
+#ifdef __loongarch_asx
+	.macro copycommon_lasx
+	copyio_begin
+
+	/* Bulk 64-byte (cacheline) unrolled copy. */
+	li.d	$t8, 64
+	bltu	$a2, $t8, 2f
+1:
+	xvld	$xr0, $a0, 0
+	xvld	$xr1, $a0, 32
+	addi.d	$a0, $a0, 64
+	xvst	$xr0, $a1, 0
+	xvst	$xr1, $a1, 32
+	addi.d	$a1, $a1, 64
+	addi.d	$a2, $a2, -64
+	bgeu	$a2, $t8, 1b
+
+2:
+	copytail
+	copyio_end
+	.endm
+#endif
 
 /*
  * Copies from a kernel to user address
  *
- * int copyout(const void *kaddr, void *udaddr, size_t len)
+ * int copyout_std(const void *kaddr, void *udaddr, size_t len)
  */
-ENTRY(copyout)
-	beqz	$a2, copyout_end	/* If len == 0 then skip loop */
+ENTRY(copyout_std)
+	beqz	$a2, copyout_std_end	/* If len == 0 then skip loop */
 	add.d	$a3, $a1, $a2
 	bltu	$a3, $a1, copyio_fault_nopcb
 	li.d	$a4, VM_MAXUSER_ADDRESS
@@ -131,18 +193,60 @@ ENTRY(copyout)
 
 	copycommon
 
-copyout_end:
+copyout_std_end:
 	li.d	$a0, 0		/* return 0 */
 	jirl	$zero, $ra, 0
-END(copyout)
+END(copyout_std)
+
+#ifdef __loongarch_sx
+/*
+ * Copies from a kernel to user address
+ *
+ * int copyout_lsx(const void *kaddr, void *udaddr, size_t len)
+ */
+ENTRY(copyout_lsx)
+	beqz	$a2, copyout_lsx_end	/* If len == 0 then skip loop */
+	add.d	$a3, $a1, $a2
+	bltu	$a3, $a1, copyio_fault_nopcb
+	li.d	$a4, VM_MAXUSER_ADDRESS
+	bgtu	$a3, $a4, copyio_fault_nopcb
+
+	copycommon_lsx
+
+copyout_lsx_end:
+	li.d	$a0, 0		/* return 0 */
+	jirl	$zero, $ra, 0
+END(copyout_lsx)
+#endif
+
+#ifdef __loongarch_asx
+/*
+ * Copies from a kernel to user address
+ *
+ * int copyout_lasx(const void *kaddr, void *udaddr, size_t len)
+ */
+ENTRY(copyout_lasx)
+	beqz	$a2, copyout_lasx_end	/* If len == 0 then skip loop */
+	add.d	$a3, $a1, $a2
+	bltu	$a3, $a1, copyio_fault_nopcb
+	li.d	$a4, VM_MAXUSER_ADDRESS
+	bgtu	$a3, $a4, copyio_fault_nopcb
+
+	copycommon_lasx
+
+copyout_lasx_end:
+	li.d	$a0, 0		/* return 0 */
+	jirl	$zero, $ra, 0
+END(copyout_lasx)
+#endif
 
 /*
  * Copies from a user to kernel address
  *
- * int copyin(const void *uaddr, void *kaddr, size_t len)
+ * int copyin_std(const void *uaddr, void *kaddr, size_t len)
  */
-ENTRY(copyin)
-	beqz	$a2, copyin_end	/* If len == 0 then skip loop */
+ENTRY(copyin_std)
+	beqz	$a2, copyin_std_end	/* If len == 0 then skip loop */
 	add.d	$a3, $a0, $a2
 	bltu	$a3, $a0, copyio_fault_nopcb
 	li.d	$a4, VM_MAXUSER_ADDRESS
@@ -150,10 +254,52 @@ ENTRY(copyin)
 
 	copycommon
 
-copyin_end:
+copyin_std_end:
 	li.d	$a0, 0		/* return 0 */
 	jirl	$zero, $ra, 0
-END(copyin)
+END(copyin_std)
+
+#ifdef __loongarch_sx
+/*
+ * Copies from a user to kernel address
+ *
+ * int copyin_lsx(const void *uaddr, void *kaddr, size_t len)
+ */
+ENTRY(copyin_lsx)
+	beqz	$a2, copyin_lsx_end	/* If len == 0 then skip loop */
+	add.d	$a3, $a0, $a2
+	bltu	$a3, $a0, copyio_fault_nopcb
+	li.d	$a4, VM_MAXUSER_ADDRESS
+	bgtu	$a3, $a4, copyio_fault_nopcb
+
+	copycommon_lsx
+
+copyin_lsx_end:
+	li.d	$a0, 0		/* return 0 */
+	jirl	$zero, $ra, 0
+END(copyin_lsx)
+#endif
+
+#ifdef __loongarch_asx
+/*
+ * Copies from a user to kernel address
+ *
+ * int copyin_lasx(const void *uaddr, void *kaddr, size_t len)
+ */
+ENTRY(copyin_lasx)
+	beqz	$a2, copyin_lasx_end	/* If len == 0 then skip loop */
+	add.d	$a3, $a0, $a2
+	bltu	$a3, $a0, copyio_fault_nopcb
+	li.d	$a4, VM_MAXUSER_ADDRESS
+	bgtu	$a3, $a4, copyio_fault_nopcb
+
+	copycommon_lasx
+
+copyin_lasx_end:
+	li.d	$a0, 0		/* return 0 */
+	jirl	$zero, $ra, 0
+END(copyin_lasx)
+#endif
 
 /*
  * Copies a string from a user to kernel address

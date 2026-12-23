@@ -1157,6 +1157,8 @@ initloongarch(struct loongarch_bootparams *bp)
 #undef memmove
 #undef memcpy
 #undef memcmp
+#undef copyin
+#undef copyout
 
 void	*memcpy_std(void *, const void *, size_t);
 void	*memcpy_lsx(void *, const void *, size_t);
@@ -1170,6 +1172,12 @@ void	*memset_lasx(void *, int, size_t);
 int	memcmp_std(const void *, const void *, size_t);
 int	memcmp_lsx(const void *, const void *, size_t);
 int	memcmp_lasx(const void *, const void *, size_t);
+int	copyin_std(const void *, void *, size_t);
+int	copyin_lsx(const void *, void *, size_t);
+int	copyin_lasx(const void *, void *, size_t);
+int	copyout_std(const void *, void *, size_t);
+int	copyout_lsx(const void *, void *, size_t);
+int	copyout_lasx(const void *, void *, size_t);
 void	pagezero_std(void *);
 void	pagezero_lsx(void *);
 void	pagezero_lasx(void *);
@@ -1223,6 +1231,20 @@ DEFINE_IFUNC(, int, memcmp, (const void *, const void *, size_t))
 	LA_IFUNC_LASX(memcmp);
 	LA_IFUNC_LSX(memcmp);
 	return (memcmp_std);
+}
+
+DEFINE_IFUNC(, int, copyin, (const void *, void *, size_t))
+{
+	LA_IFUNC_LASX(copyin);
+	LA_IFUNC_LSX(copyin);
+	return (copyin_std);
+}
+
+DEFINE_IFUNC(, int, copyout, (const void *, void *, size_t))
+{
+	LA_IFUNC_LASX(copyout);
+	LA_IFUNC_LSX(copyout);
+	return (copyout_std);
 }
 
 DEFINE_IFUNC(, void, pagezero, (void *))
