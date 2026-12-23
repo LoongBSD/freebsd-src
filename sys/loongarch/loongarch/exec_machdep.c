@@ -398,14 +398,16 @@ get_fpcontext(struct thread *td, mcontext_t *mcp)
 	memset(&mcp->mc_simd, 0, sizeof(mcp->mc_simd));
 	mcp->mc_flags &= ~_MC_FP_SIMD;
 	if ((pcb->pcb_fpflags & PCB_FP_STARTED) != 0) {
-		KASSERT((pcb->pcb_fpflags & ~(PCB_FP_USERMASK |
-		    PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED)) == 0,
+		KASSERT((pcb->pcb_fpflags & ~(uint64_t)(PCB_FP_USERMASK |
+		    PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED |
+		    PCB_FP_KERN | PCB_FP_NOSAVE)) == 0,
 		    ("Non-userspace FPE flags set in get_fpcontext"));
 		for (i = 0; i < 32; i++)
 			mcp->mc_fpregs.fp_regs[i] = pcb->pcb_vregs[i][0];
 		mcp->mc_fpregs.fp_fcsr = pcb->pcb_fcsr0;
 		mcp->mc_fpregs.fcc = pcb->pcb_fcc;
-		mcp->mc_fpregs.fp_flags = pcb->pcb_fpflags;
+		mcp->mc_fpregs.fp_flags = pcb->pcb_fpflags &
+		    ~(uint64_t)(PCB_FP_KERN | PCB_FP_NOSAVE);
 		mcp->mc_flags |= _MC_FP_VALID;
 		if ((pcb->pcb_fpflags & (PCB_FP_LSX_STARTED |
 		    PCB_FP_LASX_STARTED)) != 0) {
@@ -448,7 +450,8 @@ set_fpcontext(struct thread *td, mcontext_t *mcp)
 		pcb->pcb_fcsr0 = mcp->mc_fpregs.fp_fcsr;
 		pcb->pcb_fcc = mcp->mc_fpregs.fcc;
 		pcb->pcb_fpflags =
-		    mcp->mc_fpregs.fp_flags & PCB_FP_USERMASK;
+		    (mcp->mc_fpregs.fp_flags & PCB_FP_USERMASK) |
+		    (pcb->pcb_fpflags & (PCB_FP_KERN | PCB_FP_NOSAVE));
 	} else {
 		pcb->pcb_fpflags &= ~(PCB_FP_STARTED |
 		    PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED);

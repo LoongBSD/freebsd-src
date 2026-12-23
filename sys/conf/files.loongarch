@@ -41,6 +41,7 @@ loongarch/loongarch/dump_machdep.c	standard
 loongarch/loongarch/elf_machdep.c	standard
 loongarch/loongarch/exception.S		standard
 loongarch/loongarch/exec_machdep.c	standard
+loongarch/loongarch/fpu.c		standard
 loongarch/loongarch/gdb_machdep.c	optional	gdb
 loongarch/loongarch/intr_machdep.c	standard
 loongarch/loongarch/identcpu.c		standard

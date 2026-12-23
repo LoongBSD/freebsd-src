@@ -58,6 +58,8 @@ struct pcb {
 #define	PCB_FP_LSX_STARTED	0x2
 #define	PCB_FP_LASX_STARTED	0x4
 #define	PCB_FP_USERMASK	0x1
+#define	PCB_FP_KERN	0x40000000
+#define	PCB_FP_NOSAVE	0x80000000
 	vm_offset_t	pcb_onfault;	/* Copyinout fault handler */
 };
 

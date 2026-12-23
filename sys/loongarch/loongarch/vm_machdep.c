@@ -249,7 +249,8 @@ cpu_copy_pcb_state(struct pcb *dst, struct pcb *src, bool copy_fp)
 	dst->pcb_fcc = 0;
 	dst->pcb_fpflags = 0;
 	if (copy_fp && (src->pcb_fpflags & PCB_FP_STARTED) != 0) {
-		fpflags = src->pcb_fpflags;
+		fpflags = src->pcb_fpflags &
+		    ~(uint64_t)(PCB_FP_KERN | PCB_FP_NOSAVE);
 		if ((fpflags & (PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED)) != 0)
 			memcpy(dst->pcb_vregs, src->pcb_vregs,
 			    sizeof(dst->pcb_vregs));
