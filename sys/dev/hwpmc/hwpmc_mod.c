@@ -4579,6 +4579,12 @@ pmc_syscall_handler(struct thread *td, void *syscall_args)
 		}
 
 		if (PMC_IS_SAMPLING_MODE(PMC_TO_MODE(pm))) {
+			/* PCOV asserts at bit 63, so larger periods cannot run. */
+			if (PMC_TO_CLASS(pm) == PMC_CLASS_LOONGARCH &&
+			    sc.pm_count > (UINT64_MAX >> 1)) {
+				error = EINVAL;
+				break;
+			}
 			/*
 			 * Don't permit requested sample rate to be
 			 * less than pmc_mincount.

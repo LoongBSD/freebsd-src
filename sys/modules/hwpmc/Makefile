@@ -34,6 +34,9 @@ SRCS+=	hwpmc_amd.c \
 SRCS+=	hwpmc_arm.c \
 	hwpmc_armv7.c \
 
+.elif ${MACHINE_CPUARCH} == "loongarch"
+SRCS+=	hwpmc_loongarch.c
+
 .elif ${MACHINE_CPUARCH} == "powerpc"
 SRCS+=	hwpmc_e500.c \
 	hwpmc_mpc7xxx.c \

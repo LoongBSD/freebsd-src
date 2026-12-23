@@ -11,6 +11,8 @@ EVENT_ARCH="arm64"
 EVENT_ARCH="x86"
 .elif ${MACHINE_CPUARCH} == "powerpc" && ${MACHINE_ARCH:Mpowerpc64*} != ""
 EVENT_ARCH="powerpc"
+.elif ${MACHINE_CPUARCH} == "loongarch"
+EVENT_ARCH="loongarch"
 .else
 # This will generate an empty events table
 EVENT_ARCH="none"
@@ -77,6 +79,7 @@ MAN+=	pmc.iaf.3
 MAN+=	pmc.ibs.3
 MAN+=	pmc.ivybridge.3
 MAN+=	pmc.ivybridgexeon.3
+MAN+=	pmc.loongarch.3
 MAN+=	pmc.perf.3
 MAN+=	pmc.rapl.3
 MAN+=	pmc.sandybridge.3

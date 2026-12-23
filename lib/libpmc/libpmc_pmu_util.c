@@ -39,6 +39,10 @@
 #include <machine/cpufunc.h>
 #endif
 
+#if defined(__loongarch__)
+#include <dev/hwpmc/hwpmc_loongarch.h>
+#endif
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -737,6 +741,33 @@ pmc_pmu_pmcallocate_md(const char *event_name, struct pmc_op_pmcallocate *pm)
 		return (pmc_pmu_intel_pmcallocate(event_name, pm, &ped));
 	else
 		return (pmc_pmu_amd_pmcallocate(event_name, pm, &ped));
+}
+
+#elif defined(__loongarch__)
+
+static int
+pmc_pmu_pmcallocate_md(const char *event_name, struct pmc_op_pmcallocate *pm)
+{
+	const struct pmu_event *pe;
+	struct pmu_event_desc ped;
+	int idx = -1;
+
+	event_name = pmu_alias_get(event_name);
+	if ((pe = pmu_event_get(NULL, event_name, &idx)) == NULL)
+		return (ENOENT);
+	if (pe->event == NULL)
+		return (ENOENT);
+	if (pmu_parse_event(&ped, pe->event))
+		return (ENOENT);
+	if (ped.ped_event > LOONGARCH_PMC_EVENT_MASK)
+		return (EINVAL);
+
+	assert(idx >= 0);
+	pm->pm_ev = idx;
+	pm->pm_md.pm_md_config = ped.ped_event;
+	pm->pm_class = PMC_CLASS_LOONGARCH;
+
+	return (0);
 }
 
 #elif defined(__powerpc64__)

@@ -83,3 +83,4 @@ contrib/zstd/lib/freebsd/zstd_kfreebsd.c		optional zstdio compile-with ${ZSTD_C}
 dev/loongson/loongson_hwmon.c	optional loongson_hwmon
 dev/loongson/ls7a_pwm.c		optional ls7a_pwm
 dev/loongson/ls7a_rtc.c		optional ls7a_rtc
+dev/hwpmc/hwpmc_loongarch.c	optional	hwpmc

@@ -1,0 +1,6 @@
+# Format:
+#	Family-model,Version,JSON/file/pathname,Type
+#
+# Family-model is matched against kern.hwpmc.cpuid, which on LoongArch is
+# "loongarch-<cpucfg0>" (see pmc_md_initialize() in hwpmc_loongarch.c).
+loongarch-[0-9a-f]+,v1,loongson/la664,core
