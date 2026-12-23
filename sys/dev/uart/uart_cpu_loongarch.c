@@ -115,8 +115,12 @@ uart_cpu_getdev(int devtype, struct uart_devinfo *di)
 #endif
 
 	/*
-	 * Fallback: the 3A6000 firmware provides no SPCR/DBG2 table, so
-	 * hardcode the well-known Loongson LPC ns8250 console UART.
+	 * Last resort: the 3A6000 firmware provides no SPCR/DBG2 table and no
+	 * device tree.  The port is described only by the DSDT node COMA
+	 * (_HID PNP0501, _CRS QWordMemory 0x1fe001e0/8, _DSD
+	 * clock-frequency 100 MHz), which cannot be evaluated here: cninit()
+	 * runs before malloc() and before ACPICA loads its tables, so the
+	 * address is repeated below.
 	 */
 	if (devtype == UART_DEV_CONSOLE) {
 		di->ops = uart_getops(class);
@@ -124,7 +128,7 @@ uart_cpu_getdev(int devtype, struct uart_devinfo *di)
 		di->bas.regshft = 0;
 		di->bas.regiowidth = 1;
 		di->baudrate = 0;		/* keep firmware baud rate */
-		di->bas.rclk = 0;
+		di->bas.rclk = 100000000;	/* COMA _DSD clock-frequency */
 		di->databits = 8;
 		di->stopbits = 1;
 		di->parity = UART_PARITY_NONE;

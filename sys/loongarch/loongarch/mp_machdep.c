@@ -951,8 +951,9 @@ cpu_mp_start(void)
 	/*
 	 * On ACPI/3A6000: enable all IOCSR IPI vectors and the extended I/O
 	 * interrupt controller before waking the APs.  Firmware on QEMU leaves
-	 * these enabled (and its FDT eioic driver attaches), but on 3A6000 they
-	 * are masked and the eioic driver never attaches, so do it here.
+	 * these enabled (and its FDT eioic driver attaches), but on 3A6000
+	 * they are masked and the eioic driver never attaches, so do it
+	 * here.
 	 */
 	la_iocsr_write32(0xffffffff, LA_IOCSR_IPI_EN);
 	/*

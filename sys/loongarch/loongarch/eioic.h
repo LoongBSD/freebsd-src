@@ -16,6 +16,8 @@
 #include <sys/types.h>
 
 #define	EIOINTC_MAX_IRQS	256
+#define	EIOINTC_MAX_IP		4	/* CPU pins HWI0..HWI3 */
+#define	EIOINTC_IP_ALL		EIOINTC_MAX_IP	/* filter serves every pin */
 
 struct eioic_irqsrc {
 	struct intr_irqsrc	isrc;
@@ -24,11 +26,22 @@ struct eioic_irqsrc {
 					 * NULL for MSI */
 };
 
+struct eioic_softc;
+
+/* Per-CPU-pin state handed to the cpuic filter. */
+struct eioic_ip {
+	struct eioic_softc	*sc;
+	u_int			reg;	/* ISR register 0..3 this pin serves */
+};
+
 struct eioic_softc {
 	device_t		dev;
-	void			*intrhand;
+	void			*intrhand[EIOINTC_MAX_IP];
+	struct eioic_ip	ips[EIOINTC_MAX_IP];
 	struct eioic_irqsrc	isrcs[EIOINTC_MAX_IRQS];
 	u_int			vec_count;
+	u_int			nip;		/* pins in use: 1 or 4 */
+	u_int			hwi_base;	/* first HWI line used */
 	struct mtx		mtx;
 	uint32_t		enabled[8];
 	uint16_t		nodes;
