@@ -498,6 +498,77 @@ loongarch_acpi_pch_pic_info(vm_paddr_t *addr, u_int *size, u_int *gsi_base)
 }
 
 /*
+ * MADT LIO_PIC (LIOINTC) lookup.  The subtable describes the legacy I/O
+ * interrupt controller: its MMIO register window, the CPUINTC pins it
+ * cascades onto (Cascade[], a CPUINTC hwirq number) and the sources wired
+ * to each of those pins (CascadeMap[], a 32-bit bitmap per pin).
+ */
+struct la_madt_liopic_ctx {
+	bool		found;
+	vm_paddr_t	addr;
+	u_int		size;
+	u_int		cascade[LA_LIO_NUM_PARENT];
+	uint32_t	cascade_map[LA_LIO_NUM_PARENT];
+};
+
+static void
+la_madt_liopic_handler(ACPI_SUBTABLE_HEADER *entry, void *arg)
+{
+	struct la_madt_liopic_ctx *ctx;
+	ACPI_MADT_LIO_PIC *lio;
+	int i;
+
+	if (entry->Type != ACPI_MADT_TYPE_LIO_PIC)
+		return;
+	ctx = (struct la_madt_liopic_ctx *)arg;
+	if (ctx->found)
+		return;
+	lio = (ACPI_MADT_LIO_PIC *)entry;
+	ctx->found = true;
+	ctx->addr = (vm_paddr_t)lio->Address;
+	ctx->size = lio->Size;
+	for (i = 0; i < LA_LIO_NUM_PARENT; i++) {
+		ctx->cascade[i] = lio->Cascade[i];
+		ctx->cascade_map[i] = (uint32_t)lio->CascadeMap[i];
+	}
+}
+
+/*
+ * Cached result: nexus asks for every GSI, and mapping the MADT is not
+ * something to do per interrupt.
+ */
+static struct la_madt_liopic_ctx la_liopic;
+static bool la_liopic_probed;
+
+bool
+loongarch_acpi_lio_pic_info(vm_paddr_t *addr, u_int *size,
+    u_int *cascade, uint32_t *cascade_map)
+{
+	int i;
+
+	if (!la_liopic_probed) {
+		bzero(&la_liopic, sizeof(la_liopic));
+		la_madt_walk(la_madt_liopic_handler, &la_liopic);
+		la_liopic_probed = true;
+	}
+	if (!la_liopic.found)
+		return (false);
+	if (addr != NULL)
+		*addr = la_liopic.addr;
+	if (size != NULL)
+		*size = la_liopic.size;
+	if (cascade != NULL) {
+		for (i = 0; i < LA_LIO_NUM_PARENT; i++)
+			cascade[i] = la_liopic.cascade[i];
+	}
+	if (cascade_map != NULL) {
+		for (i = 0; i < LA_LIO_NUM_PARENT; i++)
+			cascade_map[i] = la_liopic.cascade_map[i];
+	}
+	return (true);
+}
+
+/*
  * MADT MSI_PIC (PCH-MSI) lookup.  The MSI_PIC subtable describes the PCH-MSI
  * doorbell: the MMIO address a device writes to raise an MSI, and the EIOINTC
  * vector range [Start, Start+Count) used for MSI.  The pch_msi driver needs

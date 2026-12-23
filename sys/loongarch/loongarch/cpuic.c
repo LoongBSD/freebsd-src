@@ -182,11 +182,14 @@ cpuic_attach(device_t dev)
 		if (i == IRQ_IPI)
 			flags |= INTR_ISRCF_IPI;
 		/*
-		 * HWI1 is the CPU-local EIOINTC cascade.  Each external
-		 * vector is routed to one CPU, but every CPU must unmask
-		 * its cascade pin to receive vectors assigned to it.
+		 * HWI0 is the LIOINTC cascade.  The EIOINTC cascades on HWI1
+		 * when all its vectors share one pin, or on HWI0..HWI3 when
+		 * the IPMAP spreads them over the four pins the hardware
+		 * supports.  Each external vector is routed to one CPU, but
+		 * every CPU must unmask the pins it may receive on.
 		 */
-		if (i == IRQ_TI || i == IRQ_PCOV || i == IRQ_HWI1)
+		if (i == IRQ_TI || i == IRQ_PCOV ||
+		    (i >= IRQ_HWI0 && i <= IRQ_HWI3))
 			flags |= INTR_ISRCF_PPI;
 		error = intr_isrc_register(&isrcs[i].isrc, sc->dev, flags,
 		    "%s,%u", name, i);
@@ -320,7 +323,7 @@ cpuic_init_secondary(device_t dev, uint32_t rootnum)
 	/*
 	 * Unmask interrupts that have active handlers on this CPU.
 	 * Only enable IRQs with registered handlers to avoid
-	 * interrupt storms from unhandled sources (e.g. HWI0).
+	 * interrupt storms from unhandled sources.
 	 */
 	for (irq = 0; irq < INTC_NIRQS; irq++) {
 		isrc = &sc->isrcs[irq].isrc;

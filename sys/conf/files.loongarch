@@ -70,6 +70,7 @@ loongarch/loongarch/cpuic.c		standard
 loongarch/loongarch/eioic.c		standard
 loongarch/loongarch/pch_pic.c		standard
 loongarch/loongarch/pch_msi.c		standard
+loongarch/loongarch/liointc.c		optional acpi | fdt
 dev/pci/pci_host_generic.c		optional pci
 dev/pci/pci_host_generic_acpi.c		optional pci acpi
 loongarch/loongarch/pci_loongson.c	optional pci acpi
