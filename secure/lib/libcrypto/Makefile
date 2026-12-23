@@ -57,6 +57,8 @@ SRCS+=	ppccpuid.S ppccap.c
 SRCS+=	ppccpuid.S ppccap.c
 .elif defined(ASM_powerpc64le)
 SRCS+=	ppccpuid.S ppccap.c
+.elif defined(ASM_loongarch64)
+SRCS+=	loongarch64cpuid.S loongarchcap.c
 .else
 SRCS+=	mem_clr.c
 .endif
@@ -79,6 +81,8 @@ SRCS+=	aes_cbc.c aes_core.c aes-ppc.S vpaes-ppc.S aesp8-ppc.S
 SRCS+=	aes_cbc.c aes_core.c aes-ppc.S vpaes-ppc.S aesp8-ppc.S
 .elif defined(ASM_powerpc64le)
 SRCS+=	aes_cbc.c aes_core.c aes-ppc.S vpaes-ppc.S aesp8-ppc.S
+.elif defined(ASM_loongarch64)
+SRCS+=	aes_cbc.c aes_core.c vpaes-loongarch64.S
 .else
 SRCS+=	aes_cbc.c aes_core.c
 .endif
@@ -177,6 +181,8 @@ SRCS+=	chacha_ppc.c chacha-ppc.S chachap10-ppc.S
 SRCS+=	chacha_ppc.c chacha-ppc.S chachap10-ppc.S
 .elif defined(ASM_powerpc64le)
 SRCS+=	chacha_ppc.c chacha-ppc.S chachap10-ppc.S
+.elif defined(ASM_loongarch64)
+SRCS+=	chacha-loongarch64.S
 .else
 SRCS+=	chacha_enc.c
 .endif
@@ -326,6 +332,8 @@ SRCS+=	md5-aarch64.S
 SRCS+=	md5-x86_64.S
 .elif defined(ASM_i386)
 SRCS+=	md5-586.S
+.elif defined(ASM_loongarch64)
+SRCS+=	md5-loongarch64.S
 .endif
 
 # ml_dsa
@@ -691,7 +699,7 @@ buildinf.h: Makefile
 	> ${.TARGET}
 
 buildasm cleanasm:
-.for arch in aarch64 amd64 arm i386 powerpc powerpc64 powerpc64le
+.for arch in aarch64 amd64 arm i386 loongarch64 powerpc powerpc64 powerpc64le
 	make MK_AUTO_OBJ=no -DWITHOUT_AUTO_ASM -DASM_${arch} \
 	    -f ${.CURDIR}/Makefile.asm -C ${SRCTOP}/sys/crypto/openssl/${arch} \
 	    ${.TARGET:S/build/all/:S/asm$//}

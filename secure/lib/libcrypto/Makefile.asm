@@ -288,6 +288,38 @@ CLEANFILES=	${ASM}
 	env CC=cc perl ${PERLPATH} ${.IMPSRC} elf ${CFLAGS} /dev/stdout ;\
 	echo '#endif' ) > ${.TARGET}
 
+.elif defined(ASM_loongarch64)
+
+.PATH:	${LCRYPTO_SRC}/crypto \
+	${LCRYPTO_SRC}/crypto/aes/asm \
+	${LCRYPTO_SRC}/crypto/chacha/asm \
+	${LCRYPTO_SRC}/crypto/md5/asm
+
+# cpuid
+SRCS=	loongarch64cpuid.pl
+
+# aes
+SRCS+=	vpaes-loongarch64.pl
+
+# chacha
+SRCS+=	chacha-loongarch64.pl
+
+# md5
+SRCS+=	md5-loongarch64.pl
+
+ASM=	${SRCS:R:S/$/.S/}
+
+all:	${ASM}
+	rm -f ${ASM:R:S/$/.s/}
+
+CLEANFILES=	${ASM}
+.SUFFIXES:	.pl
+
+.pl.S:
+	env CC=cc perl ${.IMPSRC} ${.TARGET:R:S/$/.s/}
+	( echo '/* Do not modify. This file is auto-generated from ${.IMPSRC:T}. */' ;\
+	cat ${.TARGET:R:S/$/.s/}) > ${.TARGET}
+
 .elif defined(ASM_powerpc)
 
 .PATH:	${LCRYPTO_SRC}/crypto \

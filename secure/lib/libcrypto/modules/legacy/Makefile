@@ -30,6 +30,8 @@ SRCS+=	armv4cpuid.S armcap.c
 SRCS+=	x86cpuid.S
 .elif defined(ASM_powerpc) || defined(ASM_powerpc64) || defined(ASM_powerpc64le)
 SRCS+=	ppccpuid.S ppccap.c
+.elif defined(ASM_loongarch64)
+SRCS+=	loongarch64cpuid.S loongarchcap.c
 .else
 SRCS+=	mem_clr.c
 .endif
@@ -49,6 +51,8 @@ SRCS+=	md5-aarch64.S
 SRCS+=	md5-x86_64.S
 .elif defined(ASM_i386)
 SRCS+=	md5-586.S
+.elif defined(ASM_loongarch64)
+SRCS+=	md5-loongarch64.S
 .endif
 
 # crypto/rc4

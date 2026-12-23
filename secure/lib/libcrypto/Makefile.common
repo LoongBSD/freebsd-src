@@ -10,6 +10,8 @@ CFLAGS+=	-DB_ENDIAN
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64" || \
     ${MACHINE_CPUARCH} == "arm" || ${MACHINE_CPUARCH} == "i386"
 ASM_${MACHINE_CPUARCH}=
+.elif ${MACHINE_ARCH} == "loongarch64"
+ASM_${MACHINE_ARCH}=
 .elif ${MACHINE_ARCH} == "powerpc" || ${MACHINE_ARCH} == "powerpc64" || \
     ${MACHINE_ARCH} == "powerpc64le"
 ASM_${MACHINE_ARCH}=
@@ -86,6 +88,9 @@ CFLAGS+=	-DPOLY1305_ASM
 CFLAGS+=	-DECP_NISTZ256_ASM
 CFLAGS+=	-DX25519_ASM
 CFLAGS+=	-DKECCAK1600_ASM
+.elif defined(ASM_loongarch64)
+CFLAGS+=	-DMD5_ASM
+CFLAGS+=	-DVPAES_ASM
 .elif defined(ASM_powerpc64le)
 CFLAGS+=	-DOPENSSL_BN_ASM_MONT
 CFLAGS+=	-DAES_ASM
