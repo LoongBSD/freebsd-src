@@ -75,7 +75,6 @@
 #include <vm/vm_pager.h>
 
 #include <machine/cpu.h>
-#include <machine/fpe.h>
 #include <machine/intr.h>
 #include <machine/kdb.h>
 #include <machine/machdep.h>

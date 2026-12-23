@@ -153,6 +153,8 @@ la_cpucfg_read(uint32_t idx)
 #ifdef _KERNEL
 
 extern struct la_cpu_caps la_cpus[MAXCPU];
+extern uint64_t la_euen_mask;
+extern uint64_t la_kernel_euen;
 
 extern char btext[];
 extern char etext[];

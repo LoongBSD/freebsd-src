@@ -224,6 +224,29 @@ virtdone:
 	bltu		$t0, $t1, 1b
 2:
 
+	/*
+	 * Kernel EUEN: FPEN, plus LSXEN/ASXEN when the kernel was built for
+	 * them and the CPU has them.  Cached so the trap path needs no CPUCFG
+	 * read.
+	 */
+	li.d		$t0, LA_CSR_EUEN_FPE
+	li.w		$t1, LA_CPUCFG_EXT1
+	cpucfg		$t1, $t1
+#ifdef __loongarch_sx
+	andi		$t2, $t1, LA_CPUCFG2_LSX
+	beqz		$t2, .Lk_euen_done
+	ori		$t0, $t0, LA_CSR_EUEN_SXE
+#ifdef __loongarch_asx
+	andi		$t2, $t1, LA_CPUCFG2_LASX
+	beqz		$t2, .Lk_euen_done
+	ori		$t0, $t0, LA_CSR_EUEN_ASXE
+#endif
+#endif
+.Lk_euen_done:
+	la.pcrel	$t2, la_kernel_euen
+	st.d		$t0, $t2, 0
+	csrwr		$t0, LA_CSR_EUEN
+
         /* KSave4 used for percpu base, initialized as 0 */
         csrwr           $zero, PERCPU_BASE_KSAVE
         /* GPR21 used for percpu base (runtime), initialized as 0 */
@@ -599,7 +622,12 @@ svirtdone:
 
 	/* Setup stack pointer */
 	la.pcrel	$t0, bootstack
-	ld.d	$sp, $t0, 0
+	ld.d		$sp, $t0, 0
+
+	/* Enable the kernel FP/LSX units before the first AP C code. */
+	la.pcrel	$t0, la_kernel_euen
+	ld.d		$t0, $t0, 0
+	csrwr		$t0, LA_CSR_EUEN
 
 	bl	init_secondary
 END(mpentry)

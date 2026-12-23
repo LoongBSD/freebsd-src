@@ -98,8 +98,21 @@
 	st.d	$s7, $sp, TF_R30
 	st.d	$s8, $sp, TF_R31
 
+.if \mode == 0
+	/*
+	 * Snapshot the live user FP/LSX/LASX state into curthread's pcb
+	 * before switching EUEN to the kernel setting.  All GPRs are already
+	 * in the trapframe; the helper only clobbers t0-t5.
+	 */
+	ld.d	$t3, $r21, PC_CURPCB
+	la.pcrel $t2, _C_LABEL(la_user_fpe_save)
+	jirl	$t4, $t2, 0
+.endif
+
 	/* Push CSR registers. */
 .if \mode == 0
+	csrrd	$t0, LA_CSR_EUEN
+	st.d	$t0, $sp, TF_EUEN
 	csrrd	$t0, LA_CSR_PRMD
 	st.d	$t0, $sp, TF_PRMD
 	csrrd	$t0, LA_CSR_ESTAT
@@ -125,6 +138,18 @@
 	st.d	$t0, $sp, TF_BADVADDR
 .endif
 
+.if \mode == 0
+	/* Kernel C runs with the units it was built for (la_kernel_euen). */
+	la.pcrel $t0, _C_LABEL(la_kernel_euen)
+	ld.d	$t0, $t0, 0
+	csrwr	$t0, LA_CSR_EUEN
+.else
+	/* Preserve the interrupted kernel FP/LSX state in the trapframe. */
+	move	$t3, $sp
+	la.pcrel $t2, _C_LABEL(la_kernel_trap_save)
+	jirl	$t4, $t2, 0
+.endif
+
 .endm
 
 .macro load_registers mode
@@ -146,6 +171,19 @@
 	/* Save kernel sp while $t0 is still scratch. */
 	addi.d	$t0, $sp, TF_SIZE
 	st.d	$t0, $r21, PC_KERNEL_SP
+
+	/* Restore user EUEN and FP/SIMD state from curthread's pcb. */
+	ld.d	$t3, $r21, PC_CURPCB
+	la.pcrel $t2, _C_LABEL(la_user_fpe_load)
+	jirl	$t4, $t2, 0
+.else
+	/* Restore the interrupted kernel FP/SIMD state. */
+	la.pcrel $t0, _C_LABEL(la_kernel_euen)
+	ld.d	$t0, $t0, 0
+	csrwr	$t0, LA_CSR_EUEN
+	move	$t3, $sp
+	la.pcrel $t2, _C_LABEL(la_kernel_trap_restore)
+	jirl	$t4, $t2, 0
 .endif
 
 	/* Pop GP registers. */

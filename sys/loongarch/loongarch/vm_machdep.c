@@ -45,7 +45,6 @@
 #include <machine/loongarchreg.h>
 #include <machine/cpu.h>
 #include <machine/cpufunc.h>
-#include <machine/fpe.h>
 #include <machine/machdep.h>
 #include "opt_platform.h"
 #include "opt_acpi.h"
@@ -239,23 +238,18 @@ SYSINIT(la_poweroff, SI_SUB_DRIVERS, SI_ORDER_ANY, la_poweroff_register, NULL);
  * blindly copying the full 1KB+ pcb_vregs buffer when FP/LSX/LASX is inactive.
  */
 static void
-cpu_copy_pcb_state(struct pcb *dst, struct pcb *src, struct thread *src_td,
-    bool copy_fp)
+cpu_copy_pcb_state(struct pcb *dst, struct pcb *src, bool copy_fp)
 {
 	uint64_t fpflags;
 	int i;
 
 	memset(dst->pcb_vregs, 0, sizeof(dst->pcb_vregs));
+	memset(dst->pcb_kvregs, 0, sizeof(dst->pcb_kvregs));
 	dst->pcb_fcsr0 = 0;
 	dst->pcb_fcc = 0;
 	dst->pcb_fpflags = 0;
 	if (copy_fp && (src->pcb_fpflags & PCB_FP_STARTED) != 0) {
 		fpflags = src->pcb_fpflags;
-		if (src_td == curthread) {
-			critical_enter();
-			fpe_state_save(src_td);
-			critical_exit();
-		}
 		if ((fpflags & (PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED)) != 0)
 			memcpy(dst->pcb_vregs, src->pcb_vregs,
 			    sizeof(dst->pcb_vregs));
@@ -292,7 +286,7 @@ cpu_fork(struct thread *td1, struct proc *p2, struct thread *td2, int flags)
 	    td2->td_kstack_pages * PAGE_SIZE) - 1;
 
 	td2->td_pcb = pcb2;
-	cpu_copy_pcb_state(pcb2, td1->td_pcb, td1, true);
+	cpu_copy_pcb_state(pcb2, td1->td_pcb, true);
 
 	tf = (struct trapframe *)STACKALIGN((struct trapframe *)pcb2 - 1);
 	*tf = *td1->td_frame;
@@ -363,7 +357,7 @@ cpu_copy_thread(struct thread *td, struct thread *td0)
 {
 
 	*td->td_frame = *td0->td_frame;
-	cpu_copy_pcb_state(td->td_pcb, td0->td_pcb, td0, false);
+	cpu_copy_pcb_state(td->td_pcb, td0->td_pcb, false);
 
 	td->td_pcb->pcb_s[0] = (uintptr_t)fork_return;
 	td->td_pcb->pcb_s[1] = (uintptr_t)td;

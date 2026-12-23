@@ -68,6 +68,15 @@ struct trapframe {
 
 	/* Original syscal arg0 */
 	uint64_t tf_a0;
+
+	/* Kernel FP/SIMD state saved around supervisor traps. */
+#if defined(__loongarch_asx)
+	uint64_t tf_kfp[32][4] __aligned(32);
+#else
+	uint64_t tf_kfp[32][2] __aligned(16);
+#endif
+	uint64_t tf_kfcsr0;
+	uint64_t tf_kfcc;
 };
 
 /*

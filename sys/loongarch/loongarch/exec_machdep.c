@@ -50,7 +50,6 @@
 #include <machine/cpu.h>
 #include <machine/cpufunc.h>
 #include <machine/elf.h>
-#include <machine/fpe.h>
 #include <machine/kdb.h>
 #include <machine/md_var.h>
 #include <machine/pcb.h>
@@ -122,11 +121,6 @@ fill_fpregs(struct thread *td, struct fpreg *regs)
 
 	pcb = td->td_pcb;
 	if ((pcb->pcb_fpflags & PCB_FP_STARTED) != 0) {
-		if (td == curthread) {
-			critical_enter();
-			fpe_state_save(td);
-			critical_exit();
-		}
 		for (i = 0; i < 32; i++)
 			regs->fpr[i] = pcb->pcb_vregs[i][0];
 		regs->fcc = pcb->pcb_fcc;
@@ -145,16 +139,11 @@ set_fpregs(struct thread *td, struct fpreg *regs)
 
 	pcb = td->td_pcb;
 	critical_enter();
-	if (td == curthread &&
-	    (pcb->pcb_fpflags & (PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED)) != 0)
-		fpe_state_save(td);
 	for (i = 0; i < 32; i++)
 		pcb->pcb_vregs[i][0] = regs->fpr[i];
 	pcb->pcb_fcc = regs->fcc;
 	pcb->pcb_fcsr0 = regs->fcsr;
 	pcb->pcb_fpflags |= PCB_FP_STARTED;
-	if (td == curthread)
-		fpe_state_load(td);
 	critical_exit();
 
 	return (0);
@@ -272,14 +261,12 @@ exec_setregs(struct thread *td, struct image_params *imgp, uintptr_t stack)
 		intr_restore(intr);
 	}
 
-	if ((pcb->pcb_fpflags & (PCB_FP_STARTED | PCB_FP_LSX_STARTED |
-	    PCB_FP_LASX_STARTED)) != 0) {
-		pcb->pcb_fpflags &= ~(PCB_FP_STARTED | PCB_FP_LSX_STARTED |
-		    PCB_FP_LASX_STARTED);
-		critical_enter();
-		fpe_state_load(td);
-		critical_exit();
-	}
+	/*
+	 * Drop the started latches; the user return path derives EUEN from
+	 * these flags and leaves the new image's FP/LSX state lazy.
+	 */
+	pcb->pcb_fpflags &= ~(PCB_FP_STARTED | PCB_FP_LSX_STARTED |
+	    PCB_FP_LASX_STARTED);
 
 	return (0);
 }
@@ -414,11 +401,6 @@ get_fpcontext(struct thread *td, mcontext_t *mcp)
 		KASSERT((pcb->pcb_fpflags & ~(PCB_FP_USERMASK |
 		    PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED)) == 0,
 		    ("Non-userspace FPE flags set in get_fpcontext"));
-		if (td == curthread) {
-			critical_enter();
-			fpe_state_save(td);
-			critical_exit();
-		}
 		for (i = 0; i < 32; i++)
 			mcp->mc_fpregs.fp_regs[i] = pcb->pcb_vregs[i][0];
 		mcp->mc_fpregs.fp_fcsr = pcb->pcb_fcsr0;
@@ -493,8 +475,6 @@ set_fpcontext(struct thread *td, mcontext_t *mcp)
 			    PCB_FP_STARTED | PCB_FP_LSX_STARTED;
 		}
 	}
-	if (td == curthread)
-		fpe_state_load(td);
 
 	critical_exit();
 }

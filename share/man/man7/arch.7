@@ -568,14 +568,15 @@ enables LSX together with those LA664-only extensions.
 .Cm loongarch64
 is the bare baseline ISA with no SIMD; set it on CPUs that lack LSX such
 as the LA264.
-Binaries built for any of these require a matching CPU.
+Binaries and the kernel built for any of these require a matching CPU.
 LASX is only enabled when requested.
-The kernel is built with
-.Fl mno-lsx
+The kernel follows the same
+.Dv CPUTYPE
+rules: the default enables LSX only, while
+.Dq Cm la464
 and
-.Fl mno-lasx
-regardless of
-.Dv CPUTYPE .
+.Dq Cm la664
+also enable LASX.
 .It Dv TARGET
 Used to set
 .Dv MACHINE

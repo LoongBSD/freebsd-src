@@ -48,7 +48,6 @@
 #include <vm/vm_param.h>
 
 #include <machine/elf.h>
-#include <machine/fpe.h>
 #include <machine/frame.h>
 #include <machine/loongarchreg.h>
 #include <machine/md_var.h>
@@ -1082,11 +1081,6 @@ loongarch_get_lsxregset(struct regset *rs, struct thread *td, void *buf,
 	if (buf == NULL)
 		return ((pcb->pcb_fpflags & PCB_FP_LSX_STARTED) != 0);
 	if ((pcb->pcb_fpflags & PCB_FP_LSX_STARTED) != 0) {
-		if (td == curthread) {
-			critical_enter();
-			fpe_state_save(td);
-			critical_exit();
-		}
 		lr = buf;
 		for (i = 0; i < 32; i++)
 			memcpy(&lr->xr_regs[i * 2], &pcb->pcb_vregs[i][0], 16);
@@ -1110,16 +1104,13 @@ loongarch_set_lsxregset(struct regset *rs, struct thread *td, void *buf,
 	if ((pcb->pcb_fpflags & PCB_FP_STARTED) == 0) {
 		pcb->pcb_fcsr0 = 0;
 		pcb->pcb_fcc = 0;
-	} else if (td == curthread)
-		fpe_state_save(td);
+	}
 	for (i = 0; i < 32; i++) {
 		memcpy(&pcb->pcb_vregs[i][0], &lr->xr_regs[i * 2], 16);
 		pcb->pcb_vregs[i][2] = 0;
 		pcb->pcb_vregs[i][3] = 0;
 	}
 	pcb->pcb_fpflags |= PCB_FP_STARTED | PCB_FP_LSX_STARTED;
-	if (td == curthread)
-		fpe_state_load(td);
 	critical_exit();
 	return (true);
 }
@@ -1147,11 +1138,6 @@ loongarch_get_lasxregset(struct regset *rs, struct thread *td, void *buf,
 	if (buf == NULL)
 		return ((pcb->pcb_fpflags & PCB_FP_LASX_STARTED) != 0);
 	if ((pcb->pcb_fpflags & PCB_FP_LASX_STARTED) != 0) {
-		if (td == curthread) {
-			critical_enter();
-			fpe_state_save(td);
-			critical_exit();
-		}
 		lr = buf;
 		for (i = 0; i < 32; i++)
 			memcpy(&lr->xr_regs[i * 4], &pcb->pcb_vregs[i][0], 32);
@@ -1175,14 +1161,11 @@ loongarch_set_lasxregset(struct regset *rs, struct thread *td, void *buf,
 	if ((pcb->pcb_fpflags & PCB_FP_STARTED) == 0) {
 		pcb->pcb_fcsr0 = 0;
 		pcb->pcb_fcc = 0;
-	} else if (td == curthread)
-		fpe_state_save(td);
+	}
 	for (i = 0; i < 32; i++)
 		memcpy(&pcb->pcb_vregs[i][0], &lr->xr_regs[i * 4], 32);
 	pcb->pcb_fpflags |= PCB_FP_STARTED | PCB_FP_LSX_STARTED |
 	    PCB_FP_LASX_STARTED;
-	if (td == curthread)
-		fpe_state_load(td);
 	critical_exit();
 	return (true);
 }

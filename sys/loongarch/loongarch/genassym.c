@@ -63,6 +63,7 @@ ASSYM(PCB_SP, offsetof(struct pcb, sp));
 ASSYM(PCB_TP, offsetof(struct pcb, tp));
 ASSYM(PCB_FP, offsetof(struct pcb, fp));
 ASSYM(PCB_VREGS, offsetof(struct pcb, pcb_vregs));
+ASSYM(PCB_KVREGS, offsetof(struct pcb, pcb_kvregs));
 ASSYM(PCB_FCSR0, offsetof(struct pcb, pcb_fcsr0));
 ASSYM(PCB_FCC, offsetof(struct pcb, pcb_fcc));
 ASSYM(PCB_FPFLAGS, offsetof(struct pcb, pcb_fpflags));
@@ -123,6 +124,10 @@ ASSYM(TF_TP, offsetof(struct trapframe, tp));
 ASSYM(TF_SP, offsetof(struct trapframe, sp));
 
 ASSYM(TF_A0, offsetof(struct trapframe, tf_a0));
+ASSYM(TF_KFP, offsetof(struct trapframe, tf_kfp));
+ASSYM(TF_KFP_STRIDE, sizeof(((struct trapframe *)0)->tf_kfp[0]));
+ASSYM(TF_KFCSR0, offsetof(struct trapframe, tf_kfcsr0));
+ASSYM(TF_KFCC, offsetof(struct trapframe, tf_kfcc));
 ASSYM(TF_ERA, offsetof(struct trapframe, tf_era));
 ASSYM(TF_BADVADDR, offsetof(struct trapframe, tf_badvaddr));
 ASSYM(TF_CRMD, offsetof(struct trapframe, tf_crmd));

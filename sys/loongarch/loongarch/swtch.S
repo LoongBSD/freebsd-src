@@ -42,200 +42,17 @@
 	dbar	0x14
 .endm
 
-.macro __fpe_state_save p
-	la.pcrel $t2, _C_LABEL(la_euen_mask)
-	ld.d	$t2, $t2, 0
-	csrrd	$t0, LA_CSR_EUEN
-	and	$t0, $t0, $t2
-	andi	$t1, $t0, LA_CSR_EUEN_FPE
-	beqz	$t1, 89f
-
-	movfcsr2gr $t3, $fcsr0
-	st.d	$t3, \p, PCB_FCSR0
-
-	movcf2gr $t3, $fcc0
-	or	$t2, $t3, $zero
-	movcf2gr $t3, $fcc1
-	bstrins.d $t2, $t3, 0xf, 0x8
-	movcf2gr $t3, $fcc2
-	bstrins.d $t2, $t3, 0x17, 0x10
-	movcf2gr $t3, $fcc3
-	bstrins.d $t2, $t3, 0x1f, 0x18
-	movcf2gr $t3, $fcc4
-	bstrins.d $t2, $t3, 0x27, 0x20
-	movcf2gr $t3, $fcc5
-	bstrins.d $t2, $t3, 0x2f, 0x28
-	movcf2gr $t3, $fcc6
-	bstrins.d $t2, $t3, 0x37, 0x30
-	movcf2gr $t3, $fcc7
-	bstrins.d $t2, $t3, 0x3f, 0x38
-	st.d	$t2, \p, PCB_FCC
-
-	andi	$t1, $t0, LA_CSR_EUEN_ASXE
-	bnez	$t1, 82f
-	andi	$t1, $t0, LA_CSR_EUEN_SXE
-	bnez	$t1, 81f
-
-80:
-	fst.d	$fa0, \p, (PCB_VREGS + 0 * 32)
-	fst.d	$fa1, \p, (PCB_VREGS + 1 * 32)
-	fst.d	$fa2, \p, (PCB_VREGS + 2 * 32)
-	fst.d	$fa3, \p, (PCB_VREGS + 3 * 32)
-	fst.d	$fa4, \p, (PCB_VREGS + 4 * 32)
-	fst.d	$fa5, \p, (PCB_VREGS + 5 * 32)
-	fst.d	$fa6, \p, (PCB_VREGS + 6 * 32)
-	fst.d	$fa7, \p, (PCB_VREGS + 7 * 32)
-	fst.d	$ft0, \p, (PCB_VREGS + 8 * 32)
-	fst.d	$ft1, \p, (PCB_VREGS + 9 * 32)
-	fst.d	$ft2, \p, (PCB_VREGS + 10 * 32)
-	fst.d	$ft3, \p, (PCB_VREGS + 11 * 32)
-	fst.d	$ft4, \p, (PCB_VREGS + 12 * 32)
-	fst.d	$ft5, \p, (PCB_VREGS + 13 * 32)
-	fst.d	$ft6, \p, (PCB_VREGS + 14 * 32)
-	fst.d	$ft7, \p, (PCB_VREGS + 15 * 32)
-	fst.d	$ft8, \p, (PCB_VREGS + 16 * 32)
-	fst.d	$ft9, \p, (PCB_VREGS + 17 * 32)
-	fst.d	$ft10, \p, (PCB_VREGS + 18 * 32)
-	fst.d	$ft11, \p, (PCB_VREGS + 19 * 32)
-	fst.d	$ft12, \p, (PCB_VREGS + 20 * 32)
-	fst.d	$ft13, \p, (PCB_VREGS + 21 * 32)
-	fst.d	$ft14, \p, (PCB_VREGS + 22 * 32)
-	fst.d	$ft15, \p, (PCB_VREGS + 23 * 32)
-	fst.d	$fs0, \p, (PCB_VREGS + 24 * 32)
-	fst.d	$fs1, \p, (PCB_VREGS + 25 * 32)
-	fst.d	$fs2, \p, (PCB_VREGS + 26 * 32)
-	fst.d	$fs3, \p, (PCB_VREGS + 27 * 32)
-	fst.d	$fs4, \p, (PCB_VREGS + 28 * 32)
-	fst.d	$fs5, \p, (PCB_VREGS + 29 * 32)
-	fst.d	$fs6, \p, (PCB_VREGS + 30 * 32)
-	fst.d	$fs7, \p, (PCB_VREGS + 31 * 32)
-	b	89f
-81:
-	la.pcrel $t2, _C_LABEL(la_lsx_save_fn)
-	ld.d	$t2, $t2, 0
-	beqz	$t2, 80b
-	move	$t3, \p
+.macro	CALL_KFPE_SAVE pcb
+	move	$t3, \pcb
+	la.pcrel $t2, _C_LABEL(la_kernel_fpe_save)
 	jirl	$t4, $t2, 0
-	b	89f
-82:
-	la.pcrel $t2, _C_LABEL(la_lasx_save_fn)
-	ld.d	$t2, $t2, 0
-	beqz	$t2, 80b
-	move	$t3, \p
-	jirl	$t4, $t2, 0
-89:
 .endm
 
-.macro __fpe_state_load p
-	ld.d	$t1, \p, PCB_FPFLAGS
-	la.pcrel $t3, _C_LABEL(la_euen_mask)
-	ld.d	$t3, $t3, 0
-	and	$t1, $t1, $t3
-	csrrd	$t0, LA_CSR_EUEN
-	andi	$t2, $t0, (LA_CSR_EUEN_FPE | LA_CSR_EUEN_SXE | LA_CSR_EUEN_ASXE)
-	beq	$t2, $t1, 90f
-	li.d	$t3, (LA_CSR_EUEN_FPE | LA_CSR_EUEN_SXE | LA_CSR_EUEN_ASXE)
-	andn	$t0, $t0, $t3
-	or	$t0, $t0, $t1
-	csrwr	$t0, LA_CSR_EUEN
-90:
-	beqz	$t1, 99f
-
-	ld.d	$t0, \p, PCB_FCSR0
-	movgr2fcsr $fcsr0, $t0
-
-	ld.d	$t0, \p, PCB_FCC
-	bstrpick.d $t2, $t0, 7, 0
-	movgr2cf $fcc0, $t2
-	bstrpick.d $t2, $t0, 15, 8
-	movgr2cf $fcc1, $t2
-	bstrpick.d $t2, $t0, 23, 16
-	movgr2cf $fcc2, $t2
-	bstrpick.d $t2, $t0, 31, 24
-	movgr2cf $fcc3, $t2
-	bstrpick.d $t2, $t0, 39, 32
-	movgr2cf $fcc4, $t2
-	bstrpick.d $t2, $t0, 47, 40
-	movgr2cf $fcc5, $t2
-	bstrpick.d $t2, $t0, 55, 48
-	movgr2cf $fcc6, $t2
-	bstrpick.d $t2, $t0, 63, 56
-	movgr2cf $fcc7, $t2
-
-	andi	$t2, $t1, LA_CSR_EUEN_ASXE
-	bnez	$t2, 92f
-	andi	$t2, $t1, LA_CSR_EUEN_SXE
-	bnez	$t2, 91f
-
-93:
-	fld.d	$fa0, \p, (PCB_VREGS + 0 * 32)
-	fld.d	$fa1, \p, (PCB_VREGS + 1 * 32)
-	fld.d	$fa2, \p, (PCB_VREGS + 2 * 32)
-	fld.d	$fa3, \p, (PCB_VREGS + 3 * 32)
-	fld.d	$fa4, \p, (PCB_VREGS + 4 * 32)
-	fld.d	$fa5, \p, (PCB_VREGS + 5 * 32)
-	fld.d	$fa6, \p, (PCB_VREGS + 6 * 32)
-	fld.d	$fa7, \p, (PCB_VREGS + 7 * 32)
-	fld.d	$ft0, \p, (PCB_VREGS + 8 * 32)
-	fld.d	$ft1, \p, (PCB_VREGS + 9 * 32)
-	fld.d	$ft2, \p, (PCB_VREGS + 10 * 32)
-	fld.d	$ft3, \p, (PCB_VREGS + 11 * 32)
-	fld.d	$ft4, \p, (PCB_VREGS + 12 * 32)
-	fld.d	$ft5, \p, (PCB_VREGS + 13 * 32)
-	fld.d	$ft6, \p, (PCB_VREGS + 14 * 32)
-	fld.d	$ft7, \p, (PCB_VREGS + 15 * 32)
-	fld.d	$ft8, \p, (PCB_VREGS + 16 * 32)
-	fld.d	$ft9, \p, (PCB_VREGS + 17 * 32)
-	fld.d	$ft10, \p, (PCB_VREGS + 18 * 32)
-	fld.d	$ft11, \p, (PCB_VREGS + 19 * 32)
-	fld.d	$ft12, \p, (PCB_VREGS + 20 * 32)
-	fld.d	$ft13, \p, (PCB_VREGS + 21 * 32)
-	fld.d	$ft14, \p, (PCB_VREGS + 22 * 32)
-	fld.d	$ft15, \p, (PCB_VREGS + 23 * 32)
-	fld.d	$fs0, \p, (PCB_VREGS + 24 * 32)
-	fld.d	$fs1, \p, (PCB_VREGS + 25 * 32)
-	fld.d	$fs2, \p, (PCB_VREGS + 26 * 32)
-	fld.d	$fs3, \p, (PCB_VREGS + 27 * 32)
-	fld.d	$fs4, \p, (PCB_VREGS + 28 * 32)
-	fld.d	$fs5, \p, (PCB_VREGS + 29 * 32)
-	fld.d	$fs6, \p, (PCB_VREGS + 30 * 32)
-	fld.d	$fs7, \p, (PCB_VREGS + 31 * 32)
-	b	99f
-91:
-	la.pcrel $t2, _C_LABEL(la_lsx_load_fn)
-	ld.d	$t2, $t2, 0
-	beqz	$t2, 93b
-	move	$t3, \p
+.macro	CALL_KFPE_LOAD pcb
+	move	$t3, \pcb
+	la.pcrel $t2, _C_LABEL(la_kernel_fpe_load)
 	jirl	$t4, $t2, 0
-	b	99f
-92:
-	la.pcrel $t2, _C_LABEL(la_lasx_load_fn)
-	ld.d	$t2, $t2, 0
-	beqz	$t2, 93b
-	move	$t3, \p
-	jirl	$t4, $t2, 0
-99:
 .endm
-
-/*
- * void
- * fpe_state_save(struct thread *td)
- */
-ENTRY(fpe_state_save)
-	ld.d	$a0, $a0, TD_PCB
-	__fpe_state_save $a0
-	jr	$ra
-END(fpe_state_save)
-
-/*
- * void
- * fpe_state_load(struct thread *td)
- */
-ENTRY(fpe_state_load)
-	ld.d	$a0, $a0, TD_PCB
-	__fpe_state_load $a0
-	jr	$ra
-END(fpe_state_load)
 
 /*
  * void cpu_throw(struct thread *old __unused, struct thread *new)
@@ -252,7 +69,7 @@ ENTRY(cpu_throw)
 	/* And the new pcb */
 	ld.d	$a3, $a0, TD_PCB
 	st.d	$a3, $r21, PC_CURPCB
-	__fpe_state_load $a3
+	CALL_KFPE_LOAD $a3
 
 	/* s[0-8] */
 	ld.d	$s0, $a3, (PCB_S + 0 * 8)
@@ -302,8 +119,12 @@ ENTRY(cpu_switch)
 	st.d	$s7, $a3, (PCB_S + 7 * 8)
 	st.d	$s8, $a3, (PCB_S + 8 * 8)
 
-	/* Save outgoing thread's live FP/LSX/LASX state before switching. */
-	__fpe_state_save $a3
+	/*
+	 * Save outgoing thread's kernel-side callee-saved FP/SIMD state.
+	 * The user FP/SIMD state already lives in pcb_vregs since the last
+	 * user->kernel trap entry.
+	 */
+	CALL_KFPE_SAVE $a3
 
 	/* Activate the new thread's pmap */
 	move	$s0, $a0
@@ -330,7 +151,7 @@ ENTRY(cpu_switch)
 	/* And the new pcb */
 	ld.d	$a3, $a1, TD_PCB
 	st.d	$a3, $r21, PC_CURPCB
-	__fpe_state_load $a3
+	CALL_KFPE_LOAD $a3
 
 	/*
 	 * Restore the saved context.
@@ -382,6 +203,14 @@ ENTRY(fork_trampoline)
 	/* Restore PRMD */
 	ld.d	$t0, $sp, TF_PRMD
 	csrwr	$t0, LA_CSR_PRMD
+
+	/*
+	 * Restore the child's user FP/SIMD state and EUEN.  This also
+	 * programs EUEN back to the user's lazy-enable state before ertn.
+	 */
+	ld.d	$t3, $r21, PC_CURPCB
+	la.pcrel $t2, _C_LABEL(la_user_fpe_load)
+	jirl	$t4, $t2, 0
 
 	/* Restore the registers */
 	/* t0 and t1 will be used later */
@@ -452,7 +281,7 @@ ENTRY(savectx)
 	st.d	$s7, $a0, (PCB_S + 7 * RSIZE)
 	st.d	$s8, $a0, (PCB_S + 8 * RSIZE)
 
-	/* __fpe_state_save checks live CSR.EUEN before touching FP/SIMD. */
-	__fpe_state_save $a0
+	/* Save this CPU's kernel-side callee-saved FP/SIMD state. */
+	CALL_KFPE_SAVE $a0
 	jr	$ra
 END(savectx)

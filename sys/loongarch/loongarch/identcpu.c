@@ -17,7 +17,6 @@
 #include <machine/cpu.h>
 #include <machine/cpufunc.h>
 #include <machine/elf.h>
-#include <machine/fpe.h>
 #include <machine/loongarchreg.h>
 #include <machine/md_var.h>
 
@@ -47,10 +46,8 @@ SYSCTL_BOOL(_machdep, OID_AUTO, allow_lasx, CTLFLAG_RDTUN,
     &la_allow_lasx, 0, "Allow use of LASX (256-bit SIMD) instructions");
 
 uint64_t __read_frequently la_euen_mask = 0;
-void (* __read_frequently la_lsx_save_fn)(void) = NULL;
-void (* __read_frequently la_lsx_load_fn)(void) = NULL;
-void (* __read_frequently la_lasx_save_fn)(void) = NULL;
-void (* __read_frequently la_lasx_load_fn)(void) = NULL;
+/* Kernel EUEN word (FPEN, plus LSXEN/ASXEN when built and present). */
+uint64_t la_kernel_euen;
 
 struct la_feat_name {
 	uint64_t	bit;
@@ -676,16 +673,10 @@ la_cpu_finalize(void *dummy __unused)
 
 	if ((elf_hwcap & LA_HWCAP_FPU) != 0)
 		euen_mask |= LA_CSR_EUEN_FPE;
-	if ((elf_hwcap & LA_HWCAP_LSX) != 0) {
-		la_lsx_save_fn = la_lsx_save_pcb;
-		la_lsx_load_fn = la_lsx_load_pcb;
+	if ((elf_hwcap & LA_HWCAP_LSX) != 0)
 		euen_mask |= LA_CSR_EUEN_SXE;
-	}
-	if ((elf_hwcap & LA_HWCAP_LASX) != 0) {
-		la_lasx_save_fn = la_lasx_save_pcb;
-		la_lasx_load_fn = la_lasx_load_pcb;
+	if ((elf_hwcap & LA_HWCAP_LASX) != 0)
 		euen_mask |= LA_CSR_EUEN_ASXE;
-	}
 	la_euen_mask = euen_mask;
 
 	if (lamcas) {

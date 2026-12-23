@@ -52,7 +52,6 @@
 
 #include <machine/atomic.h>
 #include <machine/elf.h>
-#include <machine/fpe.h>
 #include <machine/frame.h>
 #include <machine/loongarchreg.h>
 #include <machine/md_var.h>
@@ -543,8 +542,9 @@ do_trap_user(struct trapframe *frame)
 		break;
 	case ECODE_FPD:
 		/*
-		 * FPU Disabled trap.  Initialize PCB FP state on first use and
-		 * load EUEN + registers onto the CPU.
+		 * FPU Disabled trap.  Initialize PCB FP state on first use; the
+		 * user return path loads it into the hardware and programs
+		 * EUEN from pcb_fpflags.
 		 */
 		if ((elf_hwcap & LA_HWCAP_FPU) == 0) {
 			call_trapsignal(td, SIGILL, ILL_ILLOPC,
@@ -559,15 +559,14 @@ do_trap_user(struct trapframe *frame)
 			pcb->pcb_fcc = 0;
 			pcb->pcb_fpflags |= PCB_FP_STARTED;
 		}
-		fpe_state_load(td);
 		critical_exit();
 		userret(td, frame);
 		break;
 	case ECODE_SXD:
 		/*
-		 * LSX (128-bit SIMD) disabled: snapshot any live scalar FP
-		 * registers into pcb_vregs[][0], zero the upper lanes, enable
-		 * LSX, and load onto the CPU.
+		 * LSX (128-bit SIMD) disabled: the scalar FP state was already
+		 * snapshotted into pcb_vregs[][0] on trap entry; zero the upper
+		 * lanes and mark LSX started.
 		 */
 		if ((elf_hwcap & LA_HWCAP_LSX) == 0) {
 			call_trapsignal(td, SIGILL, ILL_ILLOPC,
@@ -578,7 +577,6 @@ do_trap_user(struct trapframe *frame)
 		critical_enter();
 		if ((pcb->pcb_fpflags & PCB_FP_LSX_STARTED) == 0) {
 			if ((pcb->pcb_fpflags & PCB_FP_STARTED) != 0) {
-				fpe_state_save(td);
 				for (int i = 0; i < 32; i++) {
 					pcb->pcb_vregs[i][1] = 0;
 					pcb->pcb_vregs[i][2] = 0;
@@ -592,15 +590,14 @@ do_trap_user(struct trapframe *frame)
 			}
 			pcb->pcb_fpflags |= PCB_FP_STARTED | PCB_FP_LSX_STARTED;
 		}
-		fpe_state_load(td);
 		critical_exit();
 		userret(td, frame);
 		break;
 	case ECODE_ASXD:
 		/*
-		 * LASX (256-bit SIMD) disabled: snapshot any live scalar FP or
-		 * 128-bit LSX lanes, zero newly enabled upper bits, enable
-		 * LASX, and load onto the CPU.
+		 * LASX (256-bit SIMD) disabled: the live scalar FP or LSX
+		 * lanes are already in the pcb; zero the newly enabled upper
+		 * bits and mark LASX started.
 		 */
 		if ((elf_hwcap & LA_HWCAP_LASX) == 0) {
 			call_trapsignal(td, SIGILL, ILL_ILLOPC,
@@ -611,13 +608,11 @@ do_trap_user(struct trapframe *frame)
 		critical_enter();
 		if ((pcb->pcb_fpflags & PCB_FP_LASX_STARTED) == 0) {
 			if ((pcb->pcb_fpflags & PCB_FP_LSX_STARTED) != 0) {
-				fpe_state_save(td);
 				for (int i = 0; i < 32; i++) {
 					pcb->pcb_vregs[i][2] = 0;
 					pcb->pcb_vregs[i][3] = 0;
 				}
 			} else if ((pcb->pcb_fpflags & PCB_FP_STARTED) != 0) {
-				fpe_state_save(td);
 				for (int i = 0; i < 32; i++) {
 					pcb->pcb_vregs[i][1] = 0;
 					pcb->pcb_vregs[i][2] = 0;
@@ -632,7 +627,6 @@ do_trap_user(struct trapframe *frame)
 			pcb->pcb_fpflags |= PCB_FP_STARTED |
 			    PCB_FP_LSX_STARTED | PCB_FP_LASX_STARTED;
 		}
-		fpe_state_load(td);
 		critical_exit();
 		userret(td, frame);
 		break;
@@ -649,10 +643,11 @@ do_trap_user(struct trapframe *frame)
 		int code;
 
 		critical_enter();
-		if ((la_csr_read64(LA_CSR_EUEN) & LA_CSR_EUEN_FPE) != 0)
-			__asm __volatile("movfcsr2gr %0, $fcsr0" : "=r"(fcsr));
-		else
-			fcsr = pcb->pcb_fcsr0;
+		/*
+		 * The live hardware holds the kernel's FP state; the user's
+		 * FCSR0 was saved into the pcb on trap entry.
+		 */
+		fcsr = pcb->pcb_fcsr0;
 
 		cause_mask = (fcsr & LA_FPU_CSR_ALL_E) <<
 		    (ffsll(LA_FPU_CSR_ALL_X) - ffsll(LA_FPU_CSR_ALL_E));
@@ -680,8 +675,6 @@ do_trap_user(struct trapframe *frame)
 		 */
 		fcsr &= ~(cause_mask & LA_FPU_CSR_ALL_X);
 		pcb->pcb_fcsr0 = fcsr;
-		if ((la_csr_read64(LA_CSR_EUEN) & LA_CSR_EUEN_FPE) != 0)
-			__asm __volatile("movgr2fcsr $fcsr0, %0" :: "r"(fcsr));
 		critical_exit();
 
 		call_trapsignal(td, SIGFPE, code, (void *)frame->tf_era,

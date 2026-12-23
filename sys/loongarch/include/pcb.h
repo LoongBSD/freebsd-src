@@ -48,6 +48,8 @@ struct pcb {
 #define pcb_ra ra
 #define pcb_sp sp
 	uint64_t	pcb_vregs[32][4] __aligned(32);
+	/* Kernel callee-saved FP/SIMD registers, 32-byte slots. */
+	uint64_t	pcb_kvregs[8][4] __aligned(32);
 	uint64_t	pcb_fcsr0;
 	uint64_t	pcb_fcc;
 	uint64_t	pcb_a0;
