@@ -44,6 +44,9 @@ typedef struct kfpu_ctx {
 #elif defined(__aarch64__)
 #include <sys/simd_aarch64.h>
 
+#elif defined(__loongarch__)
+#include <sys/simd_loongarch.h>
+
 #elif defined(__powerpc__)
 #include <sys/simd_powerpc.h>
 
