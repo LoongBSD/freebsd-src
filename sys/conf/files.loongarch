@@ -38,6 +38,8 @@ loongarch/loongarch/db_disasm.c		optional	ddb
 loongarch/loongarch/db_interface.c	optional	ddb
 loongarch/loongarch/db_trace.c		optional	ddb
 loongarch/loongarch/dump_machdep.c	standard
+loongarch/loongarch/efirt_machdep.c	optional	efirt
+loongarch/loongarch/efirt_support.S	optional	efirt
 loongarch/loongarch/elf_machdep.c	standard
 loongarch/loongarch/exception.S		standard
 loongarch/loongarch/exec_machdep.c	standard

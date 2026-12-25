@@ -41,6 +41,8 @@ struct mdthread {
 	struct la_watch_image md_watch; /* (k) desired data-watchpoint slots */
 	uint64_t md_ss_addr;		/* (k) single-step IB0 address */
 	int	md_ss_active;		/* (k) single-step armed */
+	uint64_t md_efirt_tmp;		/* (k) saved efirt_callinfo pointer */
+	int	md_efirt_dis_pf;	/* (k) saved pagefault state */
 };
 
 struct mdproc {

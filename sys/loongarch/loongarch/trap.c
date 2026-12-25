@@ -80,6 +80,9 @@
 
 int (*dtrace_invop_jump_addr)(struct trapframe *);
 
+u_long cnt_efirt_faults;
+int print_efirt_faults = 1;
+
 /* Called from exception.S */
 void do_trap_supervisor(struct trapframe *);
 void do_trap_user(struct trapframe *);
@@ -223,6 +226,21 @@ syscall_handler(void)
 }
 
 static void
+efirt_fault_record(struct trapframe *frame)
+{
+	u_long cnt;
+
+	if (__predict_false((curthread->td_pflags & TDP_EFIRT) != 0)) {
+		cnt = atomic_fetchadd_long(&cnt_efirt_faults, 1);
+		if ((print_efirt_faults == 1 && cnt == 0) ||
+		    print_efirt_faults == 2) {
+			printf("EFI RT fault at 0x%016lx, badvaddr 0x%016lx\n",
+			    frame->tf_era, frame->tf_badvaddr);
+		}
+	}
+}
+
+static void
 page_fault_handler(struct trapframe *frame, int usermode)
 {
 	struct vm_map *map;
@@ -299,6 +317,7 @@ page_fault_handler(struct trapframe *frame, int usermode)
 		} else {
 			if (td->td_intr_nesting_level == 0 &&
 			    pcb->pcb_onfault != 0) {
+				efirt_fault_record(frame);
 				frame->tf_a[0] = error;
 				frame->tf_era = pcb->pcb_onfault;
 				return;
@@ -362,6 +381,7 @@ do_trap_supervisor(struct trapframe *frame)
 	case ECODE_ALE:
 		if (curthread->td_intr_nesting_level == 0 &&
 		    curthread->td_pcb->pcb_onfault != 0) {
+			efirt_fault_record(frame);
 			frame->tf_a[0] = EFAULT;
 			frame->tf_era = curthread->td_pcb->pcb_onfault;
 			return;

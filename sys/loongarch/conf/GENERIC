@@ -156,6 +156,11 @@ device		vt
 device		vt_efifb
 device		kbdmux
 
+# EFI runtime services
+options 	EFIRT
+device		efidev
+device		efirtc
+
 # Power management controllers
 # device		da9063_pmic	# Dialog Semiconductor DA9063 PMIC
 

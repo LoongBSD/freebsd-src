@@ -1,2 +1,3 @@
 LoongArch			opt_global.h	# For cpu LoongArch to work
+EFIRT				opt_efirt.h	# EFI Runtime Services support
 INTRNG				opt_global.h
