@@ -38,7 +38,9 @@
 #include <sys/tsd.h>
 #include <sys/zfs_context.h>
 
-#if defined(__i386__) || defined(__amd64__) || defined(__aarch64__)
+#if defined(__aarch64__) || defined(__amd64__) || defined(__i386__) || \
+    defined(__loongarch__)
+#include <machine/fpu.h>
 #include <machine/pcb.h>
 #endif
 
@@ -197,7 +199,7 @@ taskq_tsd_set(void *context)
 {
 	taskq_t *tq = context;
 
-#if defined(__amd64__) || defined(__aarch64__) 
+#if defined(__aarch64__) || defined(__amd64__) || defined(__loongarch__)
 	if (context != NULL && tsd_get(taskq_tsd) == NULL)
 		fpu_kern_thread(FPU_KERN_NORMAL);
 #endif
