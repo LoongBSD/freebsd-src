@@ -224,10 +224,13 @@ void ossl_loongarch_aes_encrypt(const unsigned char *, unsigned char *,
 void ossl_loongarch_aes_ctr32_encrypt_blocks(const unsigned char *,
     unsigned char *, size_t, const void *, const unsigned char *);
 size_t ossl_loongarch_aes_gcm_encrypt(const unsigned char *, unsigned char *,
-    size_t, const void *, unsigned char *, uint64_t *);
+    size_t, const void *, unsigned char *, uint64_t *,
+    struct gf128table4 *);
 size_t ossl_loongarch_aes_gcm_decrypt(const unsigned char *, unsigned char *,
-    size_t, const void *, unsigned char *, uint64_t *);
+    size_t, const void *, unsigned char *, uint64_t *,
+    struct gf128table4 *);
 void ossl_gcm_init(__uint128_t Htable[16], uint64_t Xi[2]);
+void ossl_gcm_init4(struct gf128table4 *, uint64_t Xi[2]);
 void ossl_gcm_gmult(uint64_t Xi[2], const __uint128_t Htable[16]);
 void ossl_gcm_ghash(uint64_t Xi[2], const __uint128_t Htable[16],
     const void *in, size_t len);
@@ -275,6 +278,9 @@ gcm_init_op(struct ossl_gcm_context *ctx, const void *key, size_t keylen)
 #endif
 
 	GCM_init(ctx->gcm.Htable, ctx->gcm.H.u);
+#if defined(__loongarch__)
+	ossl_gcm_init4(&ctx->gcm.Htable4, ctx->gcm.H.u);
+#endif
 }
 
 static void
@@ -494,8 +500,13 @@ gcm_encrypt_op(struct ossl_gcm_context *ctx, const unsigned char *in,
 	if ((error = gcm_encrypt(ctx, in, out, res)) != 0)
 		return error;
 
+#if defined(__loongarch__)
+	bulk = ossl_loongarch_aes_gcm_encrypt(in + res, out + res, len - res,
+	    &ctx->aes_ks, ctx->gcm.Yi.c, ctx->gcm.Xi.u, &ctx->gcm.Htable4);
+#else
 	bulk = AES_gcm_encrypt(in + res, out + res, len - res,
 	    &ctx->aes_ks, ctx->gcm.Yi.c, ctx->gcm.Xi.u);
+#endif
 	ctx->gcm.len.u[1] += bulk;
 	bulk += res;
 
@@ -656,8 +667,13 @@ gcm_decrypt_op(struct ossl_gcm_context *ctx, const unsigned char *in,
 	if ((error = gcm_decrypt(ctx, in, out, res)) != 0)
 		return error;
 
+#if defined(__loongarch__)
+	bulk = ossl_loongarch_aes_gcm_decrypt(in + res, out + res, len - res,
+	    &ctx->aes_ks, ctx->gcm.Yi.c, ctx->gcm.Xi.u, &ctx->gcm.Htable4);
+#else
 	bulk = AES_gcm_decrypt(in + res, out + res, len - res, &ctx->aes_ks,
 	    ctx->gcm.Yi.c, ctx->gcm.Xi.u);
+#endif
 	ctx->gcm.len.u[1] += bulk;
 	bulk += res;
 

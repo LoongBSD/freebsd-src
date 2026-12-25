@@ -29,6 +29,10 @@
 
 #include <crypto/openssl/ossl_cipher.h>
 
+#if defined(__loongarch__)
+#include <opencrypto/gfmult.h>
+#endif
+
 struct ossl_gcm_context;
 
 struct ossl_aes_gcm_ops {
@@ -60,6 +64,9 @@ struct ossl_gcm_context {
 			uint8_t c[16];
 		} Yi, EKi, EK0, len, Xi, H;
 		__uint128_t Htable[16];
+#if defined(__loongarch__)
+		struct gf128table4 Htable4;
+#endif
 		unsigned int mres, ares;
 	} gcm;
 

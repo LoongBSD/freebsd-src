@@ -55,8 +55,13 @@ struct ossl_hash_context {
 } __aligned(32);
 
 struct ossl_cipher_context {
+#if defined(__loongarch__)
+	uint32_t	dummy[512];
+} __aligned(64);
+#else
 	uint32_t	dummy[196];
 } __aligned(32);
+#endif
 
 struct ossl_session_hash {
 	struct ossl_hash_context ictx;
