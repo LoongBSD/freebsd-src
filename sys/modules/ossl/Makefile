@@ -104,7 +104,8 @@ SRCS.powerpc64= \
 	x25519-ppc64.S
 
 SRCS.loongarch= \
-	ossl_sha_loongarch.c
+	ossl_sha_loongarch.c \
+	ossl_poly1305_loongarch.c
 
 CFLAGS.bsaes-armv7.S+=	-D__KERNEL__
 
