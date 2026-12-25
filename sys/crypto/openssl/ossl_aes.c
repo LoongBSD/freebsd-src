@@ -43,6 +43,8 @@
 #include <crypto/openssl/ossl_arm.h>
 #elif defined (__powerpc64__)
 #include <crypto/openssl/ossl_ppc.h>
+#elif defined(__loongarch__)
+#include <crypto/openssl/ossl_loongarch.h>
 #else
 #error "Unsupported architecture!"
 #endif

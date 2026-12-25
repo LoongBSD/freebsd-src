@@ -217,6 +217,30 @@ ppc_aes_gcm_crypt(const unsigned char *in, unsigned char *out,
 	return ndone;
 }
 
+#elif defined(__loongarch__)
+int ossl_loongarch_aes_set_encrypt_key(const unsigned char *, int, void *);
+void ossl_loongarch_aes_encrypt(const unsigned char *, unsigned char *,
+    const void *);
+void ossl_loongarch_aes_ctr32_encrypt_blocks(const unsigned char *,
+    unsigned char *, size_t, const void *, const unsigned char *);
+size_t ossl_loongarch_aes_gcm_encrypt(const unsigned char *, unsigned char *,
+    size_t, const void *, unsigned char *, uint64_t *);
+size_t ossl_loongarch_aes_gcm_decrypt(const unsigned char *, unsigned char *,
+    size_t, const void *, unsigned char *, uint64_t *);
+void ossl_gcm_init(__uint128_t Htable[16], uint64_t Xi[2]);
+void ossl_gcm_gmult(uint64_t Xi[2], const __uint128_t Htable[16]);
+void ossl_gcm_ghash(uint64_t Xi[2], const __uint128_t Htable[16],
+    const void *in, size_t len);
+
+#define	AES_set_encrypt_key	ossl_loongarch_aes_set_encrypt_key
+#define	AES_gcm_encrypt		ossl_loongarch_aes_gcm_encrypt
+#define	AES_gcm_decrypt		ossl_loongarch_aes_gcm_decrypt
+#define	AES_encrypt		ossl_loongarch_aes_encrypt
+#define	AES_ctr32_encrypt_blocks ossl_loongarch_aes_ctr32_encrypt_blocks
+#define	GCM_init		ossl_gcm_init
+#define	GCM_gmult		ossl_gcm_gmult
+#define	GCM_ghash		ossl_gcm_ghash
+
 #else
 #error "Unsupported architecture!"
 #endif

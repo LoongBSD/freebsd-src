@@ -1,7 +1,8 @@
 .PATH:	${SRCTOP}/sys/crypto/openssl
-.PATH:	${SRCTOP}/sys/crypto/openssl/${MACHINE_CPUARCH}
 .if ${MACHINE_CPUARCH} == "loongarch"
 .PATH:	${SRCTOP}/sys/crypto/openssl/loongarch64
+.else
+.PATH:	${SRCTOP}/sys/crypto/openssl/${MACHINE_CPUARCH}
 .endif
 
 KMOD=	ossl
@@ -104,8 +105,13 @@ SRCS.powerpc64= \
 	x25519-ppc64.S
 
 SRCS.loongarch= \
-	ossl_sha_loongarch.c \
-	ossl_poly1305_loongarch.c
+	chacha-loongarch64.S \
+	vpaes-loongarch64.S \
+	ossl_aes_gcm.c \
+	ossl_aes_gcm_loongarch.c \
+	ossl_loongarch.c \
+	ossl_poly1305_loongarch.c \
+	ossl_sha_loongarch.c
 
 CFLAGS.bsaes-armv7.S+=	-D__KERNEL__
 
