@@ -1,5 +1,8 @@
 .PATH:	${SRCTOP}/sys/crypto/openssl
 .PATH:	${SRCTOP}/sys/crypto/openssl/${MACHINE_CPUARCH}
+.if ${MACHINE_CPUARCH} == "loongarch"
+.PATH:	${SRCTOP}/sys/crypto/openssl/loongarch64
+.endif
 
 KMOD=	ossl
 OBJS+=	${OBJS.${MACHINE_CPUARCH}}
@@ -100,6 +103,9 @@ SRCS.powerpc64= \
 	vpaes-ppc.S \
 	x25519-ppc64.S
 
+SRCS.loongarch= \
+	ossl_sha_loongarch.c
+
 CFLAGS.bsaes-armv7.S+=	-D__KERNEL__
 
 CFLAGS+= -I${SRCTOP}/sys/crypto/openssl
@@ -116,5 +122,12 @@ aesv8-armx.o: aesv8-armx.S
 	    -march=armv8-a+crypto ${.IMPSRC}
 
 OBJS.aarch64= aesv8-armx.o
+
+.if ${MACHINE_CPUARCH} == "loongarch"
+# Remove -nostdinc so clang's intrinsic headers are found.
+ossl_sha_loongarch.o: ossl_sha_loongarch.c
+	${CC} ${STATIC_CFLAGS} ${CFLAGS:N-nostdinc} -c ${.IMPSRC} -o ${.TARGET}
+	${CTFCONVERT_CMD}
+.endif
 
 .include <bsd.kmod.mk>
