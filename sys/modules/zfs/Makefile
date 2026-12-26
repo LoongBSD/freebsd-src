@@ -394,6 +394,8 @@ LOONGARCH_SIMD_SRCS= zfs_fletcher_loongarch_lsx.c \
 	zfs_fletcher_loongarch_lasx.c \
 	vdev_raidz_math_loongarch_lsx.c \
 	vdev_raidz_math_loongarch_lasx.c \
+	blake3_loongarch_lsx.c \
+	blake3_loongarch_lasx.c \
 	sha256_loongarch_lsx.c \
 	sha512_loongarch_lsx.c \
 	sha256_loongarch_lasx.c \
@@ -460,6 +462,8 @@ CFLAGS.sha256_loongarch_lasx.c= -Wno-cast-qual
 CFLAGS.sha512_loongarch_lasx.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math_avx2.c= -Wno-cast-qual -Wno-duplicate-decl-specifier
 CFLAGS.vdev_raidz_math_avx512f.c= -Wno-cast-qual -Wno-duplicate-decl-specifier
+CFLAGS.blake3_loongarch_lsx.c= -Wno-cast-qual -Wno-pointer-arith
+CFLAGS.blake3_loongarch_lasx.c= -Wno-cast-qual -Wno-pointer-arith
 CFLAGS.vdev_raidz_math_loongarch_lsx.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math_loongarch_lasx.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math_scalar.c= -Wno-cast-qual

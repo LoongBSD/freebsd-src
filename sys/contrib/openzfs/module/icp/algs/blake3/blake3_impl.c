@@ -265,6 +265,102 @@ const blake3_ops_t blake3_avx512_impl = {
 };
 #endif
 
+#if defined(__loongarch__) && defined(__loongarch_sx)
+extern void zfs_blake3_compress_in_place_lsx(uint32_t cv[8],
+    const uint8_t block[BLAKE3_BLOCK_LEN], uint8_t block_len,
+    uint64_t counter, uint8_t flags);
+
+extern void zfs_blake3_compress_xof_lsx(const uint32_t cv[8],
+    const uint8_t block[BLAKE3_BLOCK_LEN], uint8_t block_len,
+    uint64_t counter, uint8_t flags, uint8_t out[64]);
+
+extern void zfs_blake3_hash_many_lsx(const uint8_t * const *inputs,
+    size_t num_inputs, size_t blocks, const uint32_t key[8],
+    uint64_t counter, boolean_t increment_counter, uint8_t flags,
+    uint8_t flags_start, uint8_t flags_end, uint8_t *out);
+
+static void blake3_compress_in_place_lsx(uint32_t cv[8],
+    const uint8_t block[BLAKE3_BLOCK_LEN], uint8_t block_len,
+    uint64_t counter, uint8_t flags) {
+	kfpu_ctx_t kctx;
+
+	kfpu_begin(&kctx);
+	zfs_blake3_compress_in_place_lsx(cv, block, block_len, counter,
+	    flags);
+	kfpu_end(&kctx);
+}
+
+static void blake3_compress_xof_lsx(const uint32_t cv[8],
+    const uint8_t block[BLAKE3_BLOCK_LEN], uint8_t block_len,
+    uint64_t counter, uint8_t flags, uint8_t out[64]) {
+	kfpu_ctx_t kctx;
+
+	kfpu_begin(&kctx);
+	zfs_blake3_compress_xof_lsx(cv, block, block_len, counter, flags,
+	    out);
+	kfpu_end(&kctx);
+}
+
+static void blake3_hash_many_lsx(const uint8_t * const *inputs,
+    size_t num_inputs, size_t blocks, const uint32_t key[8],
+    uint64_t counter, boolean_t increment_counter, uint8_t flags,
+    uint8_t flags_start, uint8_t flags_end, uint8_t *out) {
+	kfpu_ctx_t kctx;
+
+	kfpu_begin(&kctx);
+	zfs_blake3_hash_many_lsx(inputs, num_inputs, blocks, key, counter,
+	    increment_counter, flags, flags_start, flags_end, out);
+	kfpu_end(&kctx);
+}
+
+static boolean_t blake3_is_lsx_supported(void)
+{
+	return (kfpu_allowed() && zfs_lsx_available());
+}
+
+const blake3_ops_t blake3_loongarch_lsx_impl = {
+	.compress_in_place = blake3_compress_in_place_lsx,
+	.compress_xof = blake3_compress_xof_lsx,
+	.hash_many = blake3_hash_many_lsx,
+	.is_supported = blake3_is_lsx_supported,
+	.degree = 4,
+	.name = "lsx"
+};
+#endif
+
+#if defined(__loongarch__) && defined(__loongarch_asx)
+extern void zfs_blake3_hash_many_lasx(const uint8_t * const *inputs,
+    size_t num_inputs, size_t blocks, const uint32_t key[8],
+    uint64_t counter, boolean_t increment_counter, uint8_t flags,
+    uint8_t flags_start, uint8_t flags_end, uint8_t *out);
+
+static void blake3_hash_many_lasx(const uint8_t * const *inputs,
+    size_t num_inputs, size_t blocks, const uint32_t key[8],
+    uint64_t counter, boolean_t increment_counter, uint8_t flags,
+    uint8_t flags_start, uint8_t flags_end, uint8_t *out) {
+	kfpu_ctx_t kctx;
+
+	kfpu_begin(&kctx);
+	zfs_blake3_hash_many_lasx(inputs, num_inputs, blocks, key, counter,
+	    increment_counter, flags, flags_start, flags_end, out);
+	kfpu_end(&kctx);
+}
+
+static boolean_t blake3_is_lasx_supported(void)
+{
+	return (kfpu_allowed() && zfs_lasx_available());
+}
+
+const blake3_ops_t blake3_loongarch_lasx_impl = {
+	.compress_in_place = blake3_compress_in_place_lsx,
+	.compress_xof = blake3_compress_xof_lsx,
+	.hash_many = blake3_hash_many_lasx,
+	.is_supported = blake3_is_lasx_supported,
+	.degree = 8,
+	.name = "lasx"
+};
+#endif
+
 extern const blake3_ops_t blake3_generic_impl;
 
 static const blake3_ops_t *const blake3_impls[] = {
@@ -286,6 +382,12 @@ static const blake3_ops_t *const blake3_impls[] = {
 #if defined(__x86_64) && HAVE_SIMD(AVX512F) && HAVE_SIMD(AVX512VL)
 	&blake3_avx512_impl,
 #endif
+#endif
+#if defined(__loongarch__) && defined(__loongarch_sx)
+	&blake3_loongarch_lsx_impl,
+#endif
+#if defined(__loongarch__) && defined(__loongarch_asx)
+	&blake3_loongarch_lasx_impl,
 #endif
 };
 

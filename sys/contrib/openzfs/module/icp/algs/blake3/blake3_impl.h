@@ -60,6 +60,8 @@ extern const blake3_ops_t *blake3_get_ops(void);
 
 #if defined(__x86_64)
 #define	MAX_SIMD_DEGREE 16
+#elif defined(__loongarch__) && defined(__loongarch_asx)
+#define	MAX_SIMD_DEGREE 8
 #else
 #define	MAX_SIMD_DEGREE 4
 #endif

@@ -90,6 +90,8 @@ dev/loongson/ls7a_rtc.c		optional ls7a_rtc
 dev/hwpmc/hwpmc_loongarch.c	optional	hwpmc
 
 # OpenZFS LoongArch SIMD/optimized implementations
+contrib/openzfs/module/icp/algs/blake3/blake3_loongarch_lsx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
+contrib/openzfs/module/icp/algs/blake3/blake3_loongarch_lasx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
 contrib/openzfs/module/zcommon/zfs_fletcher_loongarch_lsx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
 contrib/openzfs/module/zcommon/zfs_fletcher_loongarch_lasx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
 contrib/openzfs/module/zfs/vdev_raidz_math_loongarch_lsx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
