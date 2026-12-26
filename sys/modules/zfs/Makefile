@@ -391,7 +391,9 @@ SRCS+=	huf_decompress.c \
 
 .if ${MACHINE_CPUARCH} == "loongarch"
 LOONGARCH_SIMD_SRCS= zfs_fletcher_loongarch_lsx.c \
-	zfs_fletcher_loongarch_lasx.c
+	zfs_fletcher_loongarch_lasx.c \
+	vdev_raidz_math_loongarch_lsx.c \
+	vdev_raidz_math_loongarch_lasx.c
 
 SRCS+=	${LOONGARCH_SIMD_SRCS}
 
@@ -450,6 +452,8 @@ CFLAGS.vdev_raidz.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math_avx2.c= -Wno-cast-qual -Wno-duplicate-decl-specifier
 CFLAGS.vdev_raidz_math_avx512f.c= -Wno-cast-qual -Wno-duplicate-decl-specifier
+CFLAGS.vdev_raidz_math_loongarch_lsx.c= -Wno-cast-qual
+CFLAGS.vdev_raidz_math_loongarch_lasx.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math_scalar.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math_sse2.c= -Wno-cast-qual -Wno-duplicate-decl-specifier
 CFLAGS.zap_leaf.c= -Wno-cast-qual

@@ -56,6 +56,12 @@ static const raidz_impl_ops_t *const raidz_all_maths[] = {
 	&vdev_raidz_aarch64_neon_impl,
 	&vdev_raidz_aarch64_neonx2_impl,
 #endif
+#if defined(__loongarch__) && defined(__loongarch_sx)
+	&vdev_raidz_loongarch_lsx_impl,
+#endif
+#if defined(__loongarch__) && defined(__loongarch_asx)
+	&vdev_raidz_loongarch_lasx_impl,
+#endif
 #if defined(__powerpc__) && defined(__altivec__)
 	&vdev_raidz_powerpc_altivec_impl,
 #endif
