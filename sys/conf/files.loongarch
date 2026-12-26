@@ -92,3 +92,7 @@ contrib/openzfs/module/zcommon/zfs_fletcher_loongarch_lsx.c	optional zfs compile
 contrib/openzfs/module/zcommon/zfs_fletcher_loongarch_lasx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
 contrib/openzfs/module/zfs/vdev_raidz_math_loongarch_lsx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
 contrib/openzfs/module/zfs/vdev_raidz_math_loongarch_lasx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
+contrib/openzfs/module/icp/algs/sha2/sha256_loongarch_lsx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
+contrib/openzfs/module/icp/algs/sha2/sha512_loongarch_lsx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
+contrib/openzfs/module/icp/algs/sha2/sha256_loongarch_lasx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
+contrib/openzfs/module/icp/algs/sha2/sha512_loongarch_lasx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"

@@ -159,7 +159,38 @@ const sha512_ops_t sha512_power8_impl = {
 	.transform = tf_sha512_power8,
 	.name = "power8"
 };
-#endif /* __PPC64__ */
+#elif defined(__loongarch__)
+
+#if defined(__loongarch_sx)
+static boolean_t
+sha512_have_lsx(void)
+{
+	return (kfpu_allowed() && zfs_lsx_available());
+}
+
+TF(zfs_sha512_transform_loongarch_lsx, tf_sha512_loongarch_lsx);
+const sha512_ops_t sha512_loongarch_lsx_impl = {
+	.is_supported = sha512_have_lsx,
+	.transform = tf_sha512_loongarch_lsx,
+	.name = "lsx"
+};
+#endif
+
+#if defined(__loongarch_asx)
+static boolean_t
+sha512_have_lasx(void)
+{
+	return (kfpu_allowed() && zfs_lasx_available());
+}
+
+TF(zfs_sha512_transform_loongarch_lasx, tf_sha512_loongarch_lasx);
+const sha512_ops_t sha512_loongarch_lasx_impl = {
+	.is_supported = sha512_have_lasx,
+	.transform = tf_sha512_loongarch_lasx,
+	.name = "lasx"
+};
+#endif
+#endif /* __PPC64__ || __loongarch__ */
 
 /* the two generic ones */
 extern const sha512_ops_t sha512_generic_impl;
@@ -192,6 +223,12 @@ static const sha512_ops_t *const sha512_impls[] = {
 	&sha512_ppc_impl,
 	&sha512_power8_impl,
 #endif /* __PPC64__ */
+#if defined(__loongarch__) && defined(__loongarch_sx)
+	&sha512_loongarch_lsx_impl,
+#endif
+#if defined(__loongarch__) && defined(__loongarch_asx)
+	&sha512_loongarch_lasx_impl,
+#endif
 };
 
 /* use the generic implementation functions */

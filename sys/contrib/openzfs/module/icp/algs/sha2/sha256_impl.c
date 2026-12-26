@@ -28,8 +28,8 @@
 	kfpu_ctx_t kctx; kfpu_begin(&kctx); E(s, d, b); kfpu_end(&kctx); \
 }
 
-#if defined(__x86_64) || defined(__aarch64__) || defined(__arm__) || \
-    defined(__PPC64__)
+#if defined(__aarch64__) || defined(__arm__) || \
+    defined(__PPC64__) || defined(__x86_64)
 /* some implementation is always okay */
 static inline boolean_t sha2_is_supported(void)
 {
@@ -172,7 +172,34 @@ const sha256_ops_t sha256_power8_impl = {
 	.transform = tf_sha256_power8,
 	.name = "power8"
 };
-#endif /* __PPC64__ */
+#elif defined(__loongarch__)
+#if defined(__loongarch_sx)
+static boolean_t sha2_have_lsx(void)
+{
+	return (kfpu_allowed() && zfs_lsx_available());
+}
+
+TF(zfs_sha256_transform_loongarch_lsx, tf_sha256_loongarch_lsx);
+const sha256_ops_t sha256_loongarch_lsx_impl = {
+	.is_supported = sha2_have_lsx,
+	.transform = tf_sha256_loongarch_lsx,
+	.name = "lsx"
+};
+#endif
+#if defined(__loongarch_asx)
+static boolean_t sha2_have_lasx(void)
+{
+	return (kfpu_allowed() && zfs_lasx_available());
+}
+
+TF(zfs_sha256_transform_loongarch_lasx, tf_sha256_loongarch_lasx);
+const sha256_ops_t sha256_loongarch_lasx_impl = {
+	.is_supported = sha2_have_lasx,
+	.transform = tf_sha256_loongarch_lasx,
+	.name = "lasx"
+};
+#endif
+#endif /* __PPC64__ || __loongarch__ */
 
 /* the two generic ones */
 extern const sha256_ops_t sha256_generic_impl;
@@ -206,6 +233,14 @@ static const sha256_ops_t *const sha256_impls[] = {
 	&sha256_ppc_impl,
 	&sha256_power8_impl,
 #endif /* __PPC64__ */
+#if defined(__loongarch__)
+#if defined(__loongarch_sx)
+	&sha256_loongarch_lsx_impl,
+#endif
+#if defined(__loongarch_asx)
+	&sha256_loongarch_lasx_impl,
+#endif
+#endif
 };
 
 /* use the generic implementation functions */

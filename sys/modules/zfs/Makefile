@@ -393,7 +393,11 @@ SRCS+=	huf_decompress.c \
 LOONGARCH_SIMD_SRCS= zfs_fletcher_loongarch_lsx.c \
 	zfs_fletcher_loongarch_lasx.c \
 	vdev_raidz_math_loongarch_lsx.c \
-	vdev_raidz_math_loongarch_lasx.c
+	vdev_raidz_math_loongarch_lasx.c \
+	sha256_loongarch_lsx.c \
+	sha512_loongarch_lsx.c \
+	sha256_loongarch_lasx.c \
+	sha512_loongarch_lasx.c
 
 SRCS+=	${LOONGARCH_SIMD_SRCS}
 
@@ -450,6 +454,10 @@ CFLAGS.u8_textprep.c= -Wno-cast-qual
 CFLAGS.vdev_draid.c= -Wno-cast-qual
 CFLAGS.vdev_raidz.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math.c= -Wno-cast-qual
+CFLAGS.sha256_loongarch_lsx.c= -Wno-cast-qual
+CFLAGS.sha512_loongarch_lsx.c= -Wno-cast-qual
+CFLAGS.sha256_loongarch_lasx.c= -Wno-cast-qual
+CFLAGS.sha512_loongarch_lasx.c= -Wno-cast-qual
 CFLAGS.vdev_raidz_math_avx2.c= -Wno-cast-qual -Wno-duplicate-decl-specifier
 CFLAGS.vdev_raidz_math_avx512f.c= -Wno-cast-qual -Wno-duplicate-decl-specifier
 CFLAGS.vdev_raidz_math_loongarch_lsx.c= -Wno-cast-qual
