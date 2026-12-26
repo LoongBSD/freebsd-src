@@ -82,6 +82,12 @@ CFLAGS+= -D__x86_64 -DHAVE_TOOLCHAIN_AVX2 -DHAVE_TOOLCHAIN_AVX \
 .if ${MACHINE_CPUARCH} == "aarch64"
 ARCH_C +=	zfs_fletcher_aarch64_neon.c
 .endif
+.if ${MACHINE_CPUARCH} == "loongarch"
+ARCH_C +=	zfs_fletcher_loongarch_lsx.c \
+		zfs_fletcher_loongarch_lasx.c
+CFLAGS.zfs_fletcher_loongarch_lsx.c+= -Wno-cast-qual -Wno-pointer-arith
+CFLAGS.zfs_fletcher_loongarch_lasx.c+= -Wno-cast-qual -Wno-pointer-arith
+.endif
 
 SRCS= $(USER_C) $(KERNEL_C) $(ARCH_C)
 

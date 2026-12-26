@@ -86,3 +86,7 @@ dev/loongson/loongson_hwmon.c	optional loongson_hwmon
 dev/loongson/ls7a_pwm.c		optional ls7a_pwm
 dev/loongson/ls7a_rtc.c		optional ls7a_rtc
 dev/hwpmc/hwpmc_loongarch.c	optional	hwpmc
+
+# OpenZFS LoongArch SIMD/optimized implementations
+contrib/openzfs/module/zcommon/zfs_fletcher_loongarch_lsx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"
+contrib/openzfs/module/zcommon/zfs_fletcher_loongarch_lasx.c	optional zfs compile-with "${ZFS_C:N-nostdinc}"

@@ -389,6 +389,20 @@ SRCS+=	huf_decompress.c \
 	zstd_decompress_block.c \
 	zstd_decompress.c
 
+.if ${MACHINE_CPUARCH} == "loongarch"
+LOONGARCH_SIMD_SRCS= zfs_fletcher_loongarch_lsx.c \
+	zfs_fletcher_loongarch_lasx.c
+
+SRCS+=	${LOONGARCH_SIMD_SRCS}
+
+# Remove -nostdinc so clang's intrinsic headers are found.
+.for _f in ${LOONGARCH_SIMD_SRCS}
+${_f:R}.o: ${_f}
+	${CC} ${STATIC_CFLAGS} ${CFLAGS:N-nostdinc} -c ${.IMPSRC} -o ${.TARGET}
+	${CTFCONVERT_CMD}
+.endfor
+.endif
+
 .include <bsd.kmod.mk>
 
 CFLAGS+= -include ${SRCTOP}/sys/cddl/compat/opensolaris/sys/debug_compat.h
@@ -445,6 +459,8 @@ CFLAGS.zcp.c= -Wno-cast-qual
 CFLAGS.zfs_fletcher.c= -Wno-cast-qual -Wno-pointer-arith
 CFLAGS.zfs_fletcher_avx512.c= -Wno-cast-qual -Wno-pointer-arith
 CFLAGS.zfs_fletcher_intel.c= -Wno-cast-qual -Wno-pointer-arith
+CFLAGS.zfs_fletcher_loongarch_lsx.c= -Wno-cast-qual -Wno-pointer-arith
+CFLAGS.zfs_fletcher_loongarch_lasx.c= -Wno-cast-qual -Wno-pointer-arith
 CFLAGS.zfs_fletcher_sse.c= -Wno-cast-qual -Wno-pointer-arith
 CFLAGS.zfs_fm.c= -Wno-cast-qual ${NO_WUNUSED_BUT_SET_VARIABLE}
 CFLAGS.zfs_ioctl.c= -Wno-cast-qual

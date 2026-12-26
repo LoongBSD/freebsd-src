@@ -84,6 +84,14 @@ typedef struct zfs_fletcher_aarch64_neon {
 	uint64_t v[2];
 } zfs_fletcher_aarch64_neon_t;
 
+typedef struct zfs_fletcher_loongarch_lsx {
+	uint64_t v[2];
+} zfs_fletcher_loongarch_lsx_t;
+
+typedef struct zfs_fletcher_loongarch_lasx {
+	uint64_t v[4];
+} zfs_fletcher_loongarch_lasx_t;
+
 
 typedef union fletcher_4_ctx {
 	zio_cksum_t scalar;
@@ -100,6 +108,12 @@ typedef union fletcher_4_ctx {
 #endif
 #if defined(__aarch64__)
 	zfs_fletcher_aarch64_neon_t aarch64_neon[4];
+#endif
+#if defined(__loongarch__) && defined(__loongarch_sx)
+	zfs_fletcher_loongarch_lsx_t loongarch_lsx[4];
+#endif
+#if defined(__loongarch__) && defined(__loongarch_asx)
+	zfs_fletcher_loongarch_lasx_t loongarch_lasx[4];
 #endif
 } fletcher_4_ctx_t;
 
@@ -159,6 +173,14 @@ _ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_avx512bw_ops;
 
 #if defined(__aarch64__)
 _ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_aarch64_neon_ops;
+#endif
+
+#if defined(__loongarch__) && defined(__loongarch_sx)
+_ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_loongarch_lsx_ops;
+#endif
+
+#if defined(__loongarch__) && defined(__loongarch_asx)
+_ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_loongarch_lasx_ops;
 #endif
 
 #ifdef	__cplusplus
