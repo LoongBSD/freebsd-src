@@ -51,6 +51,13 @@ ASM_SOURCES_AS = \
         asm-ppc64/sha2/sha512-ppc.S \
         asm-ppc64/sha2/sha256-p8.S \
         asm-ppc64/sha2/sha512-p8.S
+.elif ${MACHINE_CPUARCH} == "loongarch"
+ASM_SOURCES_C = \
+	algs/sha2/sha256_loongarch_lsx.c \
+	algs/sha2/sha256_loongarch_lasx.c \
+	algs/sha2/sha512_loongarch_lsx.c \
+	algs/sha2/sha512_loongarch_lasx.c
+ASM_SOURCES_AS =
 .else
 ASM_SOURCES_C =
 ASM_SOURCES_AS =
@@ -133,6 +140,10 @@ CFLAGS.sha256-p8.S = -DLOCORE
 CFLAGS.sha256-ppc.S = -DLOCORE
 CFLAGS.sha512-p8.S = -DLOCORE
 CFLAGS.sha512-ppc.S = -DLOCORE
+CFLAGS.sha256_loongarch_lsx.c+= -Wno-cast-qual
+CFLAGS.sha256_loongarch_lasx.c+= -Wno-cast-qual
+CFLAGS.sha512_loongarch_lsx.c+= -Wno-cast-qual
+CFLAGS.sha512_loongarch_lasx.c+= -Wno-cast-qual
 
 
 LDFLAGS.bfd+= -Wl,-znoexecstack

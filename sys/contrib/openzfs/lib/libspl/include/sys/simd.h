@@ -27,7 +27,8 @@ typedef struct kfpu_ctx {
 } kfpu_ctx_t;
 
 /* including <sys/auxv.h> clashes with AT_UID and others */
-#if defined(__arm__) || defined(__aarch64__) || defined(__powerpc__)
+#if defined(__aarch64__) || defined(__arm__) || defined(__loongarch__) || \
+    defined(__powerpc__)
 #if defined(__FreeBSD__)
 #define	AT_HWCAP	25
 #define	AT_HWCAP2	26
@@ -616,6 +617,47 @@ zfs_isa207_available(void)
 	unsigned long hwcap2 = getauxval(AT_HWCAP2);
 	return ((hwcap & PPC_FEATURE_HAS_VSX) &&
 	    (hwcap2 & PPC_FEATURE2_ARCH_2_07));
+}
+
+#elif defined(__loongarch__)
+
+#define	kfpu_allowed()		1
+#define	kfpu_initialize(tsk)	do {} while (0)
+#define	kfpu_begin(ctx)		((void) (ctx))
+#define	kfpu_end(ctx)		((void) (ctx))
+
+#define	LA_HWCAP_UAL		0x00000004
+#define	LA_HWCAP_LSX		0x00000010
+#define	LA_HWCAP_LASX		0x00000020
+
+/*
+ * Check if LSX is available
+ */
+static inline boolean_t
+zfs_lsx_available(void)
+{
+#if defined(__loongarch_sx)
+	unsigned long hwcap = getauxval(AT_HWCAP);
+	return ((hwcap & (LA_HWCAP_LSX | LA_HWCAP_UAL)) ==
+	    (LA_HWCAP_LSX | LA_HWCAP_UAL));
+#else
+	return (0);
+#endif
+}
+
+/*
+ * Check if LASX is available
+ */
+static inline boolean_t
+zfs_lasx_available(void)
+{
+#if defined(__loongarch_asx)
+	unsigned long hwcap = getauxval(AT_HWCAP);
+	return ((hwcap & (LA_HWCAP_LASX | LA_HWCAP_UAL)) ==
+	    (LA_HWCAP_LASX | LA_HWCAP_UAL));
+#else
+	return (0);
+#endif
 }
 
 #else

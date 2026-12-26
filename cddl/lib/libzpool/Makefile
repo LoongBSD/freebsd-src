@@ -231,9 +231,13 @@ ARCH_C +=	zfs_fletcher_aarch64_neon.c
 .endif
 .if ${MACHINE_CPUARCH} == "loongarch"
 ARCH_C +=	zfs_fletcher_loongarch_lsx.c \
-		zfs_fletcher_loongarch_lasx.c
+		zfs_fletcher_loongarch_lasx.c \
+		vdev_raidz_math_loongarch_lsx.c \
+		vdev_raidz_math_loongarch_lasx.c
 CFLAGS.zfs_fletcher_loongarch_lsx.c+= -Wno-cast-qual -Wno-pointer-arith
 CFLAGS.zfs_fletcher_loongarch_lasx.c+= -Wno-cast-qual -Wno-pointer-arith
+CFLAGS.vdev_raidz_math_loongarch_lsx.c+= -Wno-cast-qual
+CFLAGS.vdev_raidz_math_loongarch_lasx.c+= -Wno-cast-qual
 .endif
 
 LUA_C = \
