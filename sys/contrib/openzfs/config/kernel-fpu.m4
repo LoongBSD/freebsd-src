@@ -137,6 +137,8 @@ AC_DEFUN([ZFS_AC_KERNEL_NEON_WARN], [
 ])
 
 AC_DEFUN([ZFS_AC_KERNEL_FPU], [
+	have_kernel_loongarch_fpu=no
+
 	dnl #
 	dnl # Legacy kernel
 	dnl #
@@ -199,12 +201,12 @@ AC_DEFUN([ZFS_AC_KERNEL_FPU], [
 	])
 
 	dnl #
-	dnl # LoongArch kernel FPU helpers are GPL-only on upstream kernels,
-	dnl # so the license check fails for the CDDL ZFS module and kernel
-	dnl # mode SIMD stays disabled unless the symbols are usable.
+	dnl # LoongArch kernel FPU helpers may be GPL-only on some kernels;
+	dnl # only enable kernel mode SIMD when the module license permits it.
 	dnl #
 	ZFS_LINUX_TEST_RESULT([kernel_loongarch_fpu_license], [
 		AC_DEFINE(HAVE_KERNEL_LOONGARCH_FPU, 1,
 		    [kernel has LoongArch kernel_fpu_* functions])
+		have_kernel_loongarch_fpu=yes
 	], [])
 ])

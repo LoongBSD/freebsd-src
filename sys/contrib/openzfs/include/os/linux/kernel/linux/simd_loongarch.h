@@ -18,9 +18,8 @@
 #include <asm/fpu.h>
 
 /*
- * kernel_fpu_{begin,end}() are GPL-only on upstream Linux LoongArch, so
- * they cannot be used by the CDDL-licensed ZFS module.  Keep the kernel
- * on the generic implementations unless configure found them usable.
+ * The kernel may export kernel_fpu_{begin,end}() as GPL-only, so the
+ * configure probe decides whether they are usable by the CDDL ZFS module.
  */
 #if defined(HAVE_KERNEL_LOONGARCH_FPU) && defined(HAVE_KERNEL_LSX)
 #define	kfpu_allowed()		1

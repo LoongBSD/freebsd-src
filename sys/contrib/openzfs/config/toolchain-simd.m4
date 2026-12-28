@@ -77,8 +77,9 @@ AC_DEFUN([ZFS_AC_KERNEL_SIMD], [
 ])
 
 dnl #
-dnl # Host-only SIMD check used for architectures whose kernel does not
-dnl # support using the vector unit.
+dnl # LoongArch SIMD check.  The kernel build uses -msoft-float globally,
+dnl # so the kernel compile test removes it for the SIMD translation unit
+dnl # and compiles an actual intrinsic call.
 dnl #
 AC_DEFUN([ZFS_AC_LOONGARCH_SIMD_CHECK], [
 	AC_DEFUN([ZFS_AC_LOONGARCH_TOOLCHAIN_SIMD_]m4_quote($1), [
@@ -105,8 +106,45 @@ AC_DEFUN([ZFS_AC_LOONGARCH_SIMD_CHECK], [
 		CFLAGS="$saved_CFLAGS"
 	])
 
+	AC_DEFUN([ZFS_AC_KERNEL_SRC_SIMD_LOONGARCH_]m4_quote($1), [
+		ZFS_LINUX_TEST_SRC(
+		    [simd_loongarch_$6], [
+			#include <$4>
+		], [
+			$5
+		], [$3])
+
+		if test -f build/simd_loongarch_$6/Makefile; then
+			echo 'CFLAGS_REMOVE_simd_loongarch_$6.o += -msoft-float' >> \
+			    build/simd_loongarch_$6/Makefile
+		fi
+	])
+
+	AC_DEFUN([ZFS_AC_KERNEL_SIMD_LOONGARCH_]m4_quote($1), [
+		AC_MSG_CHECKING([whether kernel toolchain supports LoongArch $1])
+		ZFS_LINUX_TEST_RESULT(
+		    [simd_loongarch_$6], [
+			AC_MSG_RESULT([yes])
+			if test "x$have_kernel_loongarch_fpu" = "xyes"; then
+				AC_DEFINE([HAVE_KERNEL_$1], 1,
+				    [Define if kernel toolchain supports LoongArch $1])
+				if test "x$1" = "xLSX"; then
+					have_kernel_lsx=yes
+				else
+					have_kernel_lasx=yes
+				fi
+			fi
+		], [
+			AC_MSG_RESULT([no])
+		])
+	])
+
 	m4_pushdef([_zfs_ac_toolchain_simd_checks],
 	    [ZFS_AC_LOONGARCH_TOOLCHAIN_SIMD_]m4_quote($1))
+	m4_pushdef([_zfs_ac_kernel_src_simd_checks],
+	    [ZFS_AC_KERNEL_SRC_SIMD_LOONGARCH_]m4_quote($1))
+	m4_pushdef([_zfs_ac_kernel_simd_checks],
+	    [ZFS_AC_KERNEL_SIMD_LOONGARCH_]m4_quote($1))
 ])
 
 dnl # Instruction sets to test
@@ -127,5 +165,13 @@ ZFS_AC_SIMD_CHECK([SHA512EXT],  ["vsha512msg2 %ymm5, %ymm6"])
 ZFS_AC_SIMD_CHECK([XSAVE],      ["xsave 0"])
 ZFS_AC_SIMD_CHECK([XSAVEOPT],   ["xsaveopt 0"])
 ZFS_AC_SIMD_CHECK([XSAVES],     ["xsaves 0"])
-ZFS_AC_LOONGARCH_SIMD_CHECK([LSX], ["nop"], [-mlsx])
-ZFS_AC_LOONGARCH_SIMD_CHECK([LASX], ["nop"], [-mlasx])
+ZFS_AC_LOONGARCH_SIMD_CHECK([LSX], ["nop"], [-mlsx], [lsxintrin.h], [
+	unsigned char buf[16] = { 0 };
+	__m128i v = __lsx_vld(buf, 0);
+	(void) v;
+], [lsx])
+ZFS_AC_LOONGARCH_SIMD_CHECK([LASX], ["nop"], [-mlasx], [lasxintrin.h], [
+	unsigned char buf[32] = { 0 };
+	__m256i v = __lasx_xvld(buf, 0);
+	(void) v;
+], [lasx])

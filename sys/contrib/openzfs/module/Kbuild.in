@@ -78,6 +78,29 @@ CFLAGS_REMOVE_zfs/vdev_raidz_math_aarch64_neon.o += -mgeneral-regs-only
 CFLAGS_REMOVE_zfs/vdev_raidz_math_aarch64_neonx2.o += -mgeneral-regs-only
 endif
 
+@KERNEL_SIMD_LSX_TRUE@# Kernel builds pass -msoft-float globally; SIMD objects need it removed.
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_REMOVE_icp/algs/blake3/blake3_loongarch_lsx.o += -msoft-float
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_REMOVE_icp/algs/sha2/sha256_loongarch_lsx.o += -msoft-float
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_REMOVE_icp/algs/sha2/sha512_loongarch_lsx.o += -msoft-float
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_REMOVE_zcommon/zfs_fletcher_loongarch_lsx.o += -msoft-float
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_REMOVE_zfs/vdev_raidz_math_loongarch_lsx.o += -msoft-float
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_REMOVE_icp/algs/blake3/blake3_loongarch_lasx.o += -msoft-float
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_REMOVE_icp/algs/sha2/sha256_loongarch_lasx.o += -msoft-float
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_REMOVE_icp/algs/sha2/sha512_loongarch_lasx.o += -msoft-float
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_REMOVE_zcommon/zfs_fletcher_loongarch_lasx.o += -msoft-float
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_REMOVE_zfs/vdev_raidz_math_loongarch_lasx.o += -msoft-float
+
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_icp/algs/blake3/blake3_loongarch_lsx.o += -mlsx -Wno-cast-qual -Wno-pointer-arith
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_icp/algs/sha2/sha256_loongarch_lsx.o += -mlsx -Wno-cast-qual
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_icp/algs/sha2/sha512_loongarch_lsx.o += -mlsx -Wno-cast-qual
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_zcommon/zfs_fletcher_loongarch_lsx.o += -mlsx -Wno-cast-qual -Wno-pointer-arith
+@KERNEL_SIMD_LSX_TRUE@CFLAGS_zfs/vdev_raidz_math_loongarch_lsx.o += -mlsx -Wno-cast-qual
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_icp/algs/blake3/blake3_loongarch_lasx.o += -mlasx -Wno-cast-qual -Wno-pointer-arith
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_icp/algs/sha2/sha256_loongarch_lasx.o += -mlasx -Wno-cast-qual
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_icp/algs/sha2/sha512_loongarch_lasx.o += -mlasx -Wno-cast-qual
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_zcommon/zfs_fletcher_loongarch_lasx.o += -mlasx -Wno-cast-qual -Wno-pointer-arith
+@KERNEL_SIMD_LASX_TRUE@CFLAGS_zfs/vdev_raidz_math_loongarch_lasx.o += -mlasx -Wno-cast-qual
+
 # Suppress unused-value warnings in sparc64 architecture headers
 ccflags-$(CONFIG_SPARC64) += -Wno-unused-value
 
@@ -178,6 +201,15 @@ ICP_OBJS_PPC_PPC64 := \
 	asm-ppc64/sha2/sha256-ppc.o \
 	asm-ppc64/sha2/sha512-ppc.o
 
+@KERNEL_SIMD_LSX_TRUE@ICP_OBJS_LOONGARCH := \
+@KERNEL_SIMD_LSX_TRUE@	algs/blake3/blake3_loongarch_lsx.o \
+@KERNEL_SIMD_LSX_TRUE@	algs/sha2/sha256_loongarch_lsx.o \
+@KERNEL_SIMD_LSX_TRUE@	algs/sha2/sha512_loongarch_lsx.o
+@KERNEL_SIMD_LASX_TRUE@ICP_OBJS_LOONGARCH += \
+@KERNEL_SIMD_LASX_TRUE@	algs/blake3/blake3_loongarch_lasx.o \
+@KERNEL_SIMD_LASX_TRUE@	algs/sha2/sha256_loongarch_lasx.o \
+@KERNEL_SIMD_LASX_TRUE@	algs/sha2/sha512_loongarch_lasx.o
+
 zfs-objs             += $(addprefix icp/,$(ICP_OBJS))
 zfs-$(CONFIG_X86)    += $(addprefix icp/,$(ICP_OBJS_X86))
 zfs-$(CONFIG_UML_X86)+= $(addprefix icp/,$(ICP_OBJS_X86))
@@ -186,12 +218,13 @@ zfs-$(CONFIG_ARM)    += $(addprefix icp/,$(ICP_OBJS_ARM))
 zfs-$(CONFIG_ARM64)  += $(addprefix icp/,$(ICP_OBJS_ARM64))
 zfs-$(CONFIG_PPC)    += $(addprefix icp/,$(ICP_OBJS_PPC_PPC64))
 zfs-$(CONFIG_PPC64)  += $(addprefix icp/,$(ICP_OBJS_PPC_PPC64))
+@KERNEL_SIMD_LSX_TRUE@zfs-$(CONFIG_LOONGARCH) += $(addprefix icp/,$(ICP_OBJS_LOONGARCH))
 
 $(addprefix $(obj)/icp/,$(ICP_OBJS) $(ICP_OBJS_X86) $(ICP_OBJS_X86_64) \
-	$(ICP_OBJS_ARM64) $(ICP_OBJS_PPC_PPC64)) : asflags-y += -I$(icp_include) -I$(zfs_include)/os/linux/spl -I$(zfs_include)
+	$(ICP_OBJS_ARM64) $(ICP_OBJS_PPC_PPC64) $(ICP_OBJS_LOONGARCH)) : asflags-y += -I$(icp_include) -I$(zfs_include)/os/linux/spl -I$(zfs_include)
 
 $(addprefix $(obj)/icp/,$(ICP_OBJS) $(ICP_OBJS_X86) $(ICP_OBJS_X86_64) \
-	$(ICP_OBJS_ARM64) $(ICP_OBJS_PPC_PPC64)) : ccflags-y += -I$(icp_include) -I$(zfs_include)/os/linux/spl -I$(zfs_include)
+	$(ICP_OBJS_ARM64) $(ICP_OBJS_PPC_PPC64) $(ICP_OBJS_LOONGARCH)) : ccflags-y += -I$(icp_include) -I$(zfs_include)/os/linux/spl -I$(zfs_include)
 
 @ZCP_ENABLED_TRUE@LUA_OBJS := \
 @ZCP_ENABLED_TRUE@	lapi.o \
@@ -255,10 +288,16 @@ ZCOMMON_OBJS_X86 := \
 ZCOMMON_OBJS_ARM64 := \
 	zfs_fletcher_aarch64_neon.o
 
+@KERNEL_SIMD_LSX_TRUE@ZCOMMON_OBJS_LOONGARCH := \
+@KERNEL_SIMD_LSX_TRUE@	zfs_fletcher_loongarch_lsx.o
+@KERNEL_SIMD_LASX_TRUE@ZCOMMON_OBJS_LOONGARCH += \
+@KERNEL_SIMD_LASX_TRUE@	zfs_fletcher_loongarch_lasx.o
+
 zfs-objs            += $(addprefix zcommon/,$(ZCOMMON_OBJS))
 zfs-$(CONFIG_X86)   += $(addprefix zcommon/,$(ZCOMMON_OBJS_X86))
 zfs-$(CONFIG_UML_X86)+= $(addprefix zcommon/,$(ZCOMMON_OBJS_X86))
 zfs-$(CONFIG_ARM64) += $(addprefix zcommon/,$(ZCOMMON_OBJS_ARM64))
+@KERNEL_SIMD_LSX_TRUE@zfs-$(CONFIG_LOONGARCH) += $(addprefix zcommon/,$(ZCOMMON_OBJS_LOONGARCH))
 
 
 # Zstd uses -O3 by default, so we should follow
@@ -512,12 +551,18 @@ ZFS_OBJS_ARM64 := \
 ZFS_OBJS_PPC_PPC64 := \
 	vdev_raidz_math_powerpc_altivec.o
 
+@KERNEL_SIMD_LSX_TRUE@ZFS_OBJS_LOONGARCH := \
+@KERNEL_SIMD_LSX_TRUE@	vdev_raidz_math_loongarch_lsx.o
+@KERNEL_SIMD_LASX_TRUE@ZFS_OBJS_LOONGARCH += \
+@KERNEL_SIMD_LASX_TRUE@	vdev_raidz_math_loongarch_lasx.o
+
 zfs-objs            += $(addprefix zfs/,$(ZFS_OBJS)) $(addprefix os/linux/zfs/,$(ZFS_OBJS_OS))
 zfs-$(CONFIG_X86)   += $(addprefix zfs/,$(ZFS_OBJS_X86))
 zfs-$(CONFIG_UML_X86)+= $(addprefix zfs/,$(ZFS_OBJS_X86))
 zfs-$(CONFIG_ARM64) += $(addprefix zfs/,$(ZFS_OBJS_ARM64))
 zfs-$(CONFIG_PPC)   += $(addprefix zfs/,$(ZFS_OBJS_PPC_PPC64))
 zfs-$(CONFIG_PPC64) += $(addprefix zfs/,$(ZFS_OBJS_PPC_PPC64))
+@KERNEL_SIMD_LSX_TRUE@zfs-$(CONFIG_LOONGARCH) += $(addprefix zfs/,$(ZFS_OBJS_LOONGARCH))
 
 UBSAN_SANITIZE_zap_leaf.o := n
 UBSAN_SANITIZE_zap_micro.o := n
@@ -534,7 +579,8 @@ endif
 # be working on subdirs since about ~6.10
 zobjdirs = $(dir $(zfs-objs)) $(dir $(spl-objs))                                             \
   $(dir $(zfs-$(CONFIG_X86))) $(dir $(zfs-$(CONFIG_UML_X86))) $(dir $(zfs-$(CONFIG_ARM64)))  \
-  $(dir $(zfs-$(CONFIG_PPC64))) $(dir $(zfs-$(CONFIG_PPC)))
+  $(dir $(zfs-$(CONFIG_PPC64))) $(dir $(zfs-$(CONFIG_PPC))) \
+  $(dir $(zfs-$(CONFIG_LOONGARCH)))
 
 @ZCP_ENABLED_TRUE@luajmp = lua/setjmp/
 z_cdirs = $(sort $(filter-out $(luajmp) $(addprefix icp/asm-aarch64/, aes/ blake3/ modes/ sha2/) \
