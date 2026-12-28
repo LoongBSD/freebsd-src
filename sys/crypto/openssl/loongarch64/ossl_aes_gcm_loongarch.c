@@ -18,10 +18,10 @@ void	ossl_loongarch_aes_encrypt(const unsigned char *, unsigned char *,
 void	ossl_loongarch_aes_ctr32_encrypt_blocks(const unsigned char *,
 	    unsigned char *, size_t, const void *, const unsigned char *);
 size_t	ossl_loongarch_aes_gcm_encrypt(const unsigned char *, unsigned char *,
-	    size_t, const void *, unsigned char *, uint64_t *,
+	    size_t, const void *, unsigned char ivec[AES_BLOCK_LEN], uint64_t *,
 	    struct gf128table4 *);
 size_t	ossl_loongarch_aes_gcm_decrypt(const unsigned char *, unsigned char *,
-	    size_t, const void *, unsigned char *, uint64_t *,
+	    size_t, const void *, unsigned char ivec[AES_BLOCK_LEN], uint64_t *,
 	    struct gf128table4 *);
 void	ossl_gcm_init(__uint128_t Htable[16], uint64_t Xi[2]);
 void	ossl_gcm_init4(struct gf128table4 *, uint64_t Xi[2]);

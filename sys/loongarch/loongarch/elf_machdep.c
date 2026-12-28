@@ -325,8 +325,14 @@ static const struct type2str_ent t2s[] = {
 	{ R_LARCH_SOP_POP_32_S_0_10_10_16_S2,
 		"R_LARCH_SOP_POP_32_S_0_10_10_16_S2" },
 	{ R_LARCH_SOP_POP_32_U,	"R_LARCH_SOP_POP_32_U"		},
+	{ R_LARCH_ADD6,			"R_LARCH_ADD6"			},
+	{ R_LARCH_ADD8,			"R_LARCH_ADD8"			},
+	{ R_LARCH_ADD16,		"R_LARCH_ADD16"			},
 	{ R_LARCH_ADD32,		"R_LARCH_ADD32"			},
 	{ R_LARCH_ADD64,		"R_LARCH_ADD64"			},
+	{ R_LARCH_SUB6,			"R_LARCH_SUB6"			},
+	{ R_LARCH_SUB8,			"R_LARCH_SUB8"			},
+	{ R_LARCH_SUB16,		"R_LARCH_SUB16"			},
 	{ R_LARCH_SUB32,		"R_LARCH_SUB32"			},
 	{ R_LARCH_SUB64,		"R_LARCH_SUB64"			},
 	{ R_LARCH_B26,			"R_LARCH_B26"			},
@@ -729,6 +735,28 @@ elf_reloc_internal(linker_file_t lf, Elf_Addr relocbase, const void *data,
 
 	/* ---- Add/Sub data relocations ---- */
 
+	case R_LARCH_ADD6:
+		error = lookup(lf, symidx, 1, &addr);
+		if (error != 0)
+			return (-1);
+		*(uint8_t *)where = (*(uint8_t *)where & 0xc0) |
+		    ((*(uint8_t *)where + addr + addend) & 0x3f);
+		break;
+
+	case R_LARCH_ADD8:
+		error = lookup(lf, symidx, 1, &addr);
+		if (error != 0)
+			return (-1);
+		*(uint8_t *)where += addr + addend;
+		break;
+
+	case R_LARCH_ADD16:
+		error = lookup(lf, symidx, 1, &addr);
+		if (error != 0)
+			return (-1);
+		*(uint16_t *)where += addr + addend;
+		break;
+
 	case R_LARCH_ADD32:
 		error = lookup(lf, symidx, 1, &addr);
 		if (error != 0)
@@ -741,6 +769,28 @@ elf_reloc_internal(linker_file_t lf, Elf_Addr relocbase, const void *data,
 		if (error != 0)
 			return (-1);
 		*(int64_t *)where += addr + addend;
+		break;
+
+	case R_LARCH_SUB6:
+		error = lookup(lf, symidx, 1, &addr);
+		if (error != 0)
+			return (-1);
+		*(uint8_t *)where = (*(uint8_t *)where & 0xc0) |
+		    ((*(uint8_t *)where - addr - addend) & 0x3f);
+		break;
+
+	case R_LARCH_SUB8:
+		error = lookup(lf, symidx, 1, &addr);
+		if (error != 0)
+			return (-1);
+		*(uint8_t *)where -= addr + addend;
+		break;
+
+	case R_LARCH_SUB16:
+		error = lookup(lf, symidx, 1, &addr);
+		if (error != 0)
+			return (-1);
+		*(uint16_t *)where -= addr + addend;
 		break;
 
 	case R_LARCH_SUB32:
