@@ -64,6 +64,29 @@
 
 #include <cddl/dev/dtrace/dtrace_cddl.h>
 
+#ifndef KLD_MODULE
+SET_DECLARE(sdt_tracepoint_set, struct sdt_tracepoint);
+
+/*
+ * Some linkers (e.g. GNU ld) only create the __start_set_* and __stop_set_*
+ * symbols for linker sets that are referenced at link time.  The SDT sets
+ * are located by name at runtime, so reference their boundary symbols
+ * explicitly to ensure that they are emitted in the kernel symbol table.
+ * This is harmless with linkers that synthesize the symbols unconditionally
+ * (e.g. lld).
+ */
+static void * const sdt_linker_sets[] __used = {
+	&__start_set_sdt_providers_set,
+	&__stop_set_sdt_providers_set,
+	&__start_set_sdt_probes_set,
+	&__stop_set_sdt_probes_set,
+	&__start_set_sdt_argtypes_set,
+	&__stop_set_sdt_argtypes_set,
+	&__start_set_sdt_tracepoint_set,
+	&__stop_set_sdt_tracepoint_set,
+};
+#endif
+
 _Static_assert(sizeof((struct sdt_probe *)NULL)->id == sizeof(dtrace_id_t),
     "sdt_probe.id and dtrace_id_t size mismatch");
 
