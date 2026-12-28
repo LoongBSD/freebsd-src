@@ -89,4 +89,15 @@
 #define	HAVE_SIMD(ext)	_zfs_deftrue(HAVE_TOOLCHAIN_##ext)
 #endif
 
+/*
+ * FreeBSD builds without configure select the LoongArch SIMD code through
+ * the compiler's ISA macros.
+ */
+#if !defined(HAVE_TOOLCHAIN_LSX) && defined(__loongarch_sx)
+#define	HAVE_TOOLCHAIN_LSX 1
+#endif
+#if !defined(HAVE_TOOLCHAIN_LASX) && defined(__loongarch_asx)
+#define	HAVE_TOOLCHAIN_LASX 1
+#endif
+
 #endif

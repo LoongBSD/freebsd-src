@@ -109,6 +109,13 @@ AC_DEFUN([ZFS_AC_KERNEL_SRC_FPU], [
 		#error CONFIG_KERNEL_MODE_NEON not defined
 		#endif
 	], [])
+
+	ZFS_LINUX_TEST_SRC([kernel_loongarch_fpu], [
+		#include <asm/fpu.h>
+	], [
+		kernel_fpu_begin();
+		kernel_fpu_end();
+	], [], [ZFS_META_LICENSE])
 ])
 
 dnl #
@@ -190,4 +197,14 @@ AC_DEFUN([ZFS_AC_KERNEL_FPU], [
 			])
 		])
 	])
+
+	dnl #
+	dnl # LoongArch kernel FPU helpers are GPL-only on upstream kernels,
+	dnl # so the license check fails for the CDDL ZFS module and kernel
+	dnl # mode SIMD stays disabled unless the symbols are usable.
+	dnl #
+	ZFS_LINUX_TEST_RESULT([kernel_loongarch_fpu_license], [
+		AC_DEFINE(HAVE_KERNEL_LOONGARCH_FPU, 1,
+		    [kernel has LoongArch kernel_fpu_* functions])
+	], [])
 ])

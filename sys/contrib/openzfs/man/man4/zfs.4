@@ -1591,7 +1591,7 @@ Select a fletcher 4 implementation.
 .Pp
 Supported selectors are:
 .Sy fastest , scalar , sse2 , ssse3 , avx2 , avx512f , avx512bw ,
-.No and Sy aarch64_neon .
+.Sy aarch64_neon , lsx , No and Sy lasx .
 All except
 .Sy fastest No and Sy scalar
 require instruction set extensions to be available,
@@ -1606,6 +1606,34 @@ Selecting any option other than
 .Sy fastest No or Sy scalar
 results in vector instructions
 from the respective CPU instruction set being used.
+.
+.It Sy zfs_sha256_impl Ns = Ns Sy fastest Pq string
+Select a SHA256 implementation.
+.Pp
+Supported selectors are:
+.Sy cycle , fastest , generic , x64 , ssse3 , avx , avx2 , shani ,
+.Sy armv7 , neon , armv8-ce , ppc , power8 , lsx , No and Sy lasx .
+All except
+.Sy cycle , fastest No and Sy generic
+require instruction set extensions to be available,
+and will only appear if ZFS detects that they are present at runtime.
+If multiple implementations of SHA256 are available, the
+.Sy fastest
+will be chosen using a micro benchmark.
+.
+.It Sy zfs_sha512_impl Ns = Ns Sy fastest Pq string
+Select a SHA512 implementation.
+.Pp
+Supported selectors are:
+.Sy cycle , fastest , generic , x64 , avx , avx2 , sha512ext , armv7 ,
+.Sy neon , armv8-ce , ppc , power8 , lsx , No and Sy lasx .
+All except
+.Sy cycle , fastest No and Sy generic
+require instruction set extensions to be available,
+and will only appear if ZFS detects that they are present at runtime.
+If multiple implementations of SHA512 are available, the
+.Sy fastest
+will be chosen using a micro benchmark.
 .
 .It Sy zfs_bclone_enabled Ns = Ns Sy 1 Ns | Ns 0 Pq int
 Enables access to the block cloning feature.
@@ -1633,7 +1661,7 @@ could absorb the failure.
 Select a BLAKE3 implementation.
 .Pp
 Supported selectors are:
-.Sy cycle , fastest , generic , sse2 , sse41 , avx2 , avx512 .
+.Sy cycle , fastest , generic , sse2 , sse41 , avx2 , avx512 , lsx , lasx .
 All except
 .Sy cycle , fastest No and Sy generic
 require instruction set extensions to be available,
@@ -2739,6 +2767,8 @@ avx512f	AVX512F instruction set	64-bit x86
 avx512bw	AVX512F & AVX512BW instruction sets	64-bit x86
 aarch64_neon	NEON	Aarch64/64-bit ARMv8
 aarch64_neonx2	NEON with more unrolling	Aarch64/64-bit ARMv8
+lsx	LSX	LoongArch 64-bit
+lasx	LASX	LoongArch 64-bit
 powerpc_altivec	Altivec	PowerPC
 .TE
 .

@@ -1,11 +1,19 @@
-/*-
- * SPDX-License-Identifier: CDDL-1.0
+// SPDX-License-Identifier: CDDL-1.0
+/*
+ * This file and its contents are supplied under the terms of the
+ * Common Development and Distribution License ("CDDL"), version 1.0.
+ * You may only use this file in accordance with the terms of version
+ * 1.0 of the CDDL.
+ *
+ * A full copy of the text of the CDDL should have accompanied this
+ * source.  A copy of the CDDL is also available via the Internet at
+ * https://opensource.org/license/CDDL-1.0.
  */
 
 #include <sys/isa_defs.h>
 #include <sys/types.h>
 
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 
 #include <lsxintrin.h>
 
@@ -23,8 +31,10 @@ static uint8_t lsx_gf_mul_tbl[256][32] __attribute__((aligned(16)));
 static void
 raidz_init_loongarch_lsx(void)
 {
+	kfpu_ctx_t kctx;
 	unsigned c, i;
 
+	kfpu_begin(&kctx);
 	for (c = 0; c < 256; c++) {
 		for (i = 0; i < 16; i++) {
 			lsx_gf_mul_tbl[c][i] = (uint8_t)gf_mul(c, i);
@@ -32,6 +42,7 @@ raidz_init_loongarch_lsx(void)
 			    (uint8_t)gf_mul(c, i << 4);
 		}
 	}
+	kfpu_end(&kctx);
 }
 
 static inline __m128i
@@ -297,4 +308,4 @@ const raidz_impl_ops_t vdev_raidz_loongarch_lsx_impl = {
 	.name = "lsx"
 };
 
-#endif /* defined(__loongarch__) && defined(__loongarch_sx) */
+#endif /* defined(__loongarch__) && HAVE_SIMD(LSX) */

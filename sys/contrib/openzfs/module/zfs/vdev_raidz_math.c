@@ -56,10 +56,10 @@ static const raidz_impl_ops_t *const raidz_all_maths[] = {
 	&vdev_raidz_aarch64_neon_impl,
 	&vdev_raidz_aarch64_neonx2_impl,
 #endif
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 	&vdev_raidz_loongarch_lsx_impl,
 #endif
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if defined(__loongarch__) && HAVE_SIMD(LASX)
 	&vdev_raidz_loongarch_lasx_impl,
 #endif
 #if defined(__powerpc__) && defined(__altivec__)
@@ -450,11 +450,13 @@ benchmark_raidz(void)
 	for (i = 0, c = 0; i < ARRAY_SIZE(raidz_all_maths); i++) {
 		curr_impl = (raidz_impl_ops_t *)raidz_all_maths[i];
 
+		if (!curr_impl->is_supported())
+			continue;
+
 		if (curr_impl->init)
 			curr_impl->init();
 
-		if (curr_impl->is_supported())
-			raidz_supp_impl[c++] = (raidz_impl_ops_t *)curr_impl;
+		raidz_supp_impl[c++] = (raidz_impl_ops_t *)curr_impl;
 	}
 	membar_producer();		/* complete raidz_supp_impl[] init */
 	raidz_supp_impl_cnt = c;	/* number of supported impl */

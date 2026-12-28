@@ -29,6 +29,8 @@ static const char *const raidz_impl_names[] = {
 	"avx512bw",
 	"aarch64_neon",
 	"aarch64_neonx2",
+	"lsx",
+	"lasx",
 	"powerpc_altivec",
 	NULL
 };

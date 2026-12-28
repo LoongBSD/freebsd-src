@@ -38,6 +38,9 @@ kstat_t *simd_stat_kstat;
 #ifndef HAVE_KERNEL_FPU_INTERNAL
 #define	HAVE_KERNEL_FPU_INTERNAL (0)
 #endif
+#ifndef HAVE_KERNEL_LOONGARCH_FPU
+#define	HAVE_KERNEL_LOONGARCH_FPU (0)
+#endif
 #ifndef HAVE_UNDERSCORE_KERNEL_FPU
 #define	HAVE_UNDERSCORE_KERNEL_FPU (0)
 #endif
@@ -152,6 +155,14 @@ simd_stat_kstat_data(char *buf, size_t size, void *data)
 		    "sha512", zfs_sha512_available());
 #endif /* __aarch64__ */
 #endif /* __arm__ */
+#if defined(__loongarch__)
+		off += SIMD_STAT_PRINT(simd_stat_kstat_payload,
+		    "kfpu_loongarch", HAVE_KERNEL_LOONGARCH_FPU);
+		off += SIMD_STAT_PRINT(simd_stat_kstat_payload,
+		    "lsx", zfs_lsx_available());
+		off += SIMD_STAT_PRINT(simd_stat_kstat_payload,
+		    "lasx", zfs_lasx_available());
+#endif /* __loongarch__ */
 		/* We want to short-circuit this on unsupported platforms. */
 		off += 1;
 	}

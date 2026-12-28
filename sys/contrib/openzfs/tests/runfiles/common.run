@@ -167,7 +167,7 @@ tags = ['functional', 'chattr']
 
 [tests/functional/checksum]
 tests = ['run_edonr_test', 'run_sha2_test', 'run_skein_test', 'run_blake3_test',
-    'filetest_001_pos', 'filetest_002_pos']
+    'filetest_001_pos', 'filetest_002_pos', 'checksum_simd_impls']
 tags = ['functional', 'checksum']
 
 [tests/functional/clean_mirror]
@@ -984,7 +984,7 @@ tests = ['raidz_001_neg', 'raidz_002_pos', 'raidz_dedup_overrun',
     'raidz_expand_010_pos', 'raidz_expand_011_pos', 'raidz_expand_012_neg',
     'raidz_expand_boundary_repair',
     'raidz_expand_rewrite', 'raidz_expand_scrub_repair',
-    'raidz_zinject']
+    'raidz_simd_impls', 'raidz_zinject']
 tags = ['functional', 'raidz']
 timeout = 1200
 

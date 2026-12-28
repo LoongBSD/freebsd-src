@@ -636,7 +636,7 @@ zfs_isa207_available(void)
 static inline boolean_t
 zfs_lsx_available(void)
 {
-#if defined(__loongarch_sx)
+#if HAVE_SIMD(LSX)
 	unsigned long hwcap = getauxval(AT_HWCAP);
 	return ((hwcap & (LA_HWCAP_LSX | LA_HWCAP_UAL)) ==
 	    (LA_HWCAP_LSX | LA_HWCAP_UAL));
@@ -651,7 +651,7 @@ zfs_lsx_available(void)
 static inline boolean_t
 zfs_lasx_available(void)
 {
-#if defined(__loongarch_asx)
+#if HAVE_SIMD(LASX)
 	unsigned long hwcap = getauxval(AT_HWCAP);
 	return ((hwcap & (LA_HWCAP_LASX | LA_HWCAP_UAL)) ==
 	    (LA_HWCAP_LASX | LA_HWCAP_UAL));

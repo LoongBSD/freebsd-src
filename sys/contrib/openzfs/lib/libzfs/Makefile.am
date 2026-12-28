@@ -90,3 +90,17 @@ pkgconfig_DATA += %D%/libzfs.pc
 
 dist_noinst_DATA += %D%/libzfs.abi %D%/libzfs.suppr
 dist_noinst_DATA += %D%/THIRDPARTYLICENSE.openssl %D%/THIRDPARTYLICENSE.openssl.descrip
+
+if TARGET_SIMD_LSX
+nodist_libzfs_la_SOURCES += module/zcommon/zfs_fletcher_loongarch_lsx.c
+
+module/zcommon/libzfs_la-zfs_fletcher_loongarch_lsx.$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual -Wno-pointer-arith
+module/zcommon/libzfs_la-zfs_fletcher_loongarch_lsx.l$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual -Wno-pointer-arith
+endif
+
+if TARGET_SIMD_LASX
+nodist_libzfs_la_SOURCES += module/zcommon/zfs_fletcher_loongarch_lasx.c
+
+module/zcommon/libzfs_la-zfs_fletcher_loongarch_lasx.$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual -Wno-pointer-arith
+module/zcommon/libzfs_la-zfs_fletcher_loongarch_lasx.l$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual -Wno-pointer-arith
+endif

@@ -1,11 +1,19 @@
-/*-
- * SPDX-License-Identifier: CDDL-1.0
+// SPDX-License-Identifier: CDDL-1.0
+/*
+ * This file and its contents are supplied under the terms of the
+ * Common Development and Distribution License ("CDDL"), version 1.0.
+ * You may only use this file in accordance with the terms of version
+ * 1.0 of the CDDL.
+ *
+ * A full copy of the text of the CDDL should have accompanied this
+ * source.  A copy of the CDDL is also available via the Internet at
+ * https://opensource.org/license/CDDL-1.0.
  */
 
 #include <sys/isa_defs.h>
 #include <sys/types.h>
 
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 
 #include <lsxintrin.h>
 
@@ -29,11 +37,11 @@ extern void zfs_blake3_hash_many_lsx(const uint8_t * const *inputs,
 #define	B3_ROTR32(x, n)	__lsx_vrotri_w((x), (n))
 
 #define	B3_G(a, b, c, d, x, y) do {					\
-	(a) = __lsx_vadd_w(__lsx_vadd_w((a), (b)), (x));			\
+	(a) = __lsx_vadd_w(__lsx_vadd_w((a), (b)), (x));		\
 	(d) = B3_ROTR32(__lsx_vxor_v((d), (a)), 16);			\
 	(c) = __lsx_vadd_w((c), (d));					\
 	(b) = B3_ROTR32(__lsx_vxor_v((b), (c)), 12);			\
-	(a) = __lsx_vadd_w(__lsx_vadd_w((a), (b)), (y));			\
+	(a) = __lsx_vadd_w(__lsx_vadd_w((a), (b)), (y));		\
 	(d) = B3_ROTR32(__lsx_vxor_v((d), (a)), 8);			\
 	(c) = __lsx_vadd_w((c), (d));					\
 	(b) = B3_ROTR32(__lsx_vxor_v((b), (c)), 7);			\
@@ -354,4 +362,4 @@ zfs_blake3_hash_many_lsx(const uint8_t * const *inputs, size_t num_inputs,
 	}
 }
 
-#endif /* defined(__loongarch__) && defined(__loongarch_sx) */
+#endif /* defined(__loongarch__) && HAVE_SIMD(LSX) */

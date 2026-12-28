@@ -265,7 +265,7 @@ const blake3_ops_t blake3_avx512_impl = {
 };
 #endif
 
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if !defined(OMIT_SIMD) && defined(__loongarch__) && HAVE_SIMD(LSX)
 extern void zfs_blake3_compress_in_place_lsx(uint32_t cv[8],
     const uint8_t block[BLAKE3_BLOCK_LEN], uint8_t block_len,
     uint64_t counter, uint8_t flags);
@@ -328,7 +328,7 @@ const blake3_ops_t blake3_loongarch_lsx_impl = {
 };
 #endif
 
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if !defined(OMIT_SIMD) && defined(__loongarch__) && HAVE_SIMD(LASX)
 extern void zfs_blake3_hash_many_lasx(const uint8_t * const *inputs,
     size_t num_inputs, size_t blocks, const uint32_t key[8],
     uint64_t counter, boolean_t increment_counter, uint8_t flags,
@@ -383,10 +383,10 @@ static const blake3_ops_t *const blake3_impls[] = {
 	&blake3_avx512_impl,
 #endif
 #endif
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if !defined(OMIT_SIMD) && defined(__loongarch__) && HAVE_SIMD(LSX)
 	&blake3_loongarch_lsx_impl,
 #endif
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if !defined(OMIT_SIMD) && defined(__loongarch__) && HAVE_SIMD(LASX)
 	&blake3_loongarch_lasx_impl,
 #endif
 };

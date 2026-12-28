@@ -173,7 +173,7 @@ const sha256_ops_t sha256_power8_impl = {
 	.name = "power8"
 };
 #elif defined(__loongarch__)
-#if defined(__loongarch_sx)
+#if HAVE_SIMD(LSX)
 static boolean_t sha2_have_lsx(void)
 {
 	return (kfpu_allowed() && zfs_lsx_available());
@@ -186,7 +186,7 @@ const sha256_ops_t sha256_loongarch_lsx_impl = {
 	.name = "lsx"
 };
 #endif
-#if defined(__loongarch_asx)
+#if HAVE_SIMD(LASX)
 static boolean_t sha2_have_lasx(void)
 {
 	return (kfpu_allowed() && zfs_lasx_available());
@@ -234,10 +234,10 @@ static const sha256_ops_t *const sha256_impls[] = {
 	&sha256_power8_impl,
 #endif /* __PPC64__ */
 #if defined(__loongarch__)
-#if defined(__loongarch_sx)
+#if HAVE_SIMD(LSX)
 	&sha256_loongarch_lsx_impl,
 #endif
-#if defined(__loongarch_asx)
+#if HAVE_SIMD(LASX)
 	&sha256_loongarch_lasx_impl,
 #endif
 #endif

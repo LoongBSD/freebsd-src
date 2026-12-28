@@ -184,10 +184,10 @@ extern const raidz_impl_ops_t vdev_raidz_avx512bw_impl;
 extern const raidz_impl_ops_t vdev_raidz_aarch64_neon_impl;
 extern const raidz_impl_ops_t vdev_raidz_aarch64_neonx2_impl;
 #endif
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 extern const raidz_impl_ops_t vdev_raidz_loongarch_lsx_impl;
 #endif
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if defined(__loongarch__) && HAVE_SIMD(LASX)
 extern const raidz_impl_ops_t vdev_raidz_loongarch_lasx_impl;
 #endif
 #if defined(__powerpc__)

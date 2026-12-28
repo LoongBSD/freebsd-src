@@ -82,3 +82,31 @@ nodist_libicp_la_SOURCES += \
 	module/icp/asm-x86_64/blake3/blake3_sse41.S
 endif
 
+if TARGET_SIMD_LSX
+nodist_libicp_la_SOURCES += \
+	module/icp/algs/blake3/blake3_loongarch_lsx.c \
+	module/icp/algs/sha2/sha256_loongarch_lsx.c \
+	module/icp/algs/sha2/sha512_loongarch_lsx.c
+
+module/icp/algs/blake3/libicp_la-blake3_loongarch_lsx.$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual -Wno-pointer-arith
+module/icp/algs/blake3/libicp_la-blake3_loongarch_lsx.l$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual -Wno-pointer-arith
+module/icp/algs/sha2/libicp_la-sha256_loongarch_lsx.$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual
+module/icp/algs/sha2/libicp_la-sha256_loongarch_lsx.l$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual
+module/icp/algs/sha2/libicp_la-sha512_loongarch_lsx.$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual
+module/icp/algs/sha2/libicp_la-sha512_loongarch_lsx.l$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual
+endif
+
+if TARGET_SIMD_LASX
+nodist_libicp_la_SOURCES += \
+	module/icp/algs/blake3/blake3_loongarch_lasx.c \
+	module/icp/algs/sha2/sha256_loongarch_lasx.c \
+	module/icp/algs/sha2/sha512_loongarch_lasx.c
+
+module/icp/algs/blake3/libicp_la-blake3_loongarch_lasx.$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual -Wno-pointer-arith
+module/icp/algs/blake3/libicp_la-blake3_loongarch_lasx.l$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual -Wno-pointer-arith
+module/icp/algs/sha2/libicp_la-sha256_loongarch_lasx.$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual
+module/icp/algs/sha2/libicp_la-sha256_loongarch_lasx.l$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual
+module/icp/algs/sha2/libicp_la-sha512_loongarch_lasx.$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual
+module/icp/algs/sha2/libicp_la-sha512_loongarch_lasx.l$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual
+endif
+

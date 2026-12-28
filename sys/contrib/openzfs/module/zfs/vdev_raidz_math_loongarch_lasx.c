@@ -1,11 +1,19 @@
-/*-
- * SPDX-License-Identifier: CDDL-1.0
+// SPDX-License-Identifier: CDDL-1.0
+/*
+ * This file and its contents are supplied under the terms of the
+ * Common Development and Distribution License ("CDDL"), version 1.0.
+ * You may only use this file in accordance with the terms of version
+ * 1.0 of the CDDL.
+ *
+ * A full copy of the text of the CDDL should have accompanied this
+ * source.  A copy of the CDDL is also available via the Internet at
+ * https://opensource.org/license/CDDL-1.0.
  */
 
 #include <sys/isa_defs.h>
 #include <sys/types.h>
 
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if defined(__loongarch__) && HAVE_SIMD(LASX)
 
 #include <lasxintrin.h>
 
@@ -24,8 +32,10 @@ static uint8_t lasx_gf_mul_tbl[256][64] __attribute__((aligned(32)));
 static void
 raidz_init_loongarch_lasx(void)
 {
+	kfpu_ctx_t kctx;
 	unsigned c, i;
 
+	kfpu_begin(&kctx);
 	for (c = 0; c < 256; c++) {
 		for (i = 0; i < 16; i++) {
 			uint8_t lo = (uint8_t)gf_mul(c, i);
@@ -37,6 +47,7 @@ raidz_init_loongarch_lasx(void)
 			lasx_gf_mul_tbl[c][48 + i] = hi;
 		}
 	}
+	kfpu_end(&kctx);
 }
 
 static inline __m256i
@@ -115,7 +126,7 @@ lasx_gf_mul(__m256i v, unsigned c)
 	LASX_CAT(XOR_, LASX_ARG_N(__VA_ARGS__))(__VA_ARGS__)
 
 #define	XOR_ACC_1(src, a) do {						\
-	(a) = __lasx_xvxor_v((a), __lasx_xvld((src), 0));			\
+	(a) = __lasx_xvxor_v((a), __lasx_xvld((src), 0));		\
 } while (0)
 #define	XOR_ACC_2(src, a, b) do {					\
 	XOR_ACC_1((src), a);						\
@@ -302,4 +313,4 @@ const raidz_impl_ops_t vdev_raidz_loongarch_lasx_impl = {
 	.name = "lasx"
 };
 
-#endif /* defined(__loongarch__) && defined(__loongarch_asx) */
+#endif /* defined(__loongarch__) && HAVE_SIMD(LASX) */

@@ -109,10 +109,10 @@ typedef union fletcher_4_ctx {
 #if defined(__aarch64__)
 	zfs_fletcher_aarch64_neon_t aarch64_neon[4];
 #endif
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 	zfs_fletcher_loongarch_lsx_t loongarch_lsx[4];
 #endif
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if defined(__loongarch__) && HAVE_SIMD(LASX)
 	zfs_fletcher_loongarch_lasx_t loongarch_lasx[4];
 #endif
 } fletcher_4_ctx_t;
@@ -175,11 +175,11 @@ _ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_avx512bw_ops;
 _ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_aarch64_neon_ops;
 #endif
 
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 _ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_loongarch_lsx_ops;
 #endif
 
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if defined(__loongarch__) && HAVE_SIMD(LASX)
 _ZFS_FLETCHER_H const fletcher_4_ops_t fletcher_4_loongarch_lasx_ops;
 #endif
 

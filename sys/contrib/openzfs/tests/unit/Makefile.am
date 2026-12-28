@@ -20,6 +20,7 @@ UNIT_TESTS = \
 	%D%/test_btree \
 	%D%/test_fletcher \
 	%D%/test_sha2 \
+	%D%/test_blake3 \
 	%D%/test_cityhash \
 	%D%/test_nvpair \
 	%D%/test_backtrace \
@@ -92,6 +93,18 @@ nodist_%C%_test_fletcher_SOURCES = \
 	module/zcommon/zfs_fletcher_superscalar.c \
 	module/zcommon/zfs_fletcher_superscalar4.c
 
+if TARGET_SIMD_LSX
+nodist_%C%_test_fletcher_SOURCES += \
+	module/zcommon/zfs_fletcher_loongarch_lsx.c
+module/zcommon/%C%_test_fletcher-zfs_fletcher_loongarch_lsx.$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual -Wno-pointer-arith
+endif
+
+if TARGET_SIMD_LASX
+nodist_%C%_test_fletcher_SOURCES += \
+	module/zcommon/zfs_fletcher_loongarch_lasx.c
+module/zcommon/%C%_test_fletcher-zfs_fletcher_loongarch_lasx.$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual -Wno-pointer-arith
+endif
+
 %C%_test_fletcher_SOURCES = \
 	%D%/test_fletcher.c
 
@@ -109,6 +122,20 @@ nodist_%C%_test_sha2_SOURCES = \
 	%D%/test_sha2.c
 
 %C%_test_sha2_LDADD = \
+	libicp.la \
+	libspl.la \
+	libunit.la
+
+
+%C%_test_blake3_CFLAGS = $(AM_CFLAGS)
+
+nodist_%C%_test_blake3_SOURCES = \
+	module/zfs/zfs_impl.c
+
+%C%_test_blake3_SOURCES = \
+	%D%/test_blake3.c
+
+%C%_test_blake3_LDADD = \
 	libicp.la \
 	libspl.la \
 	libunit.la

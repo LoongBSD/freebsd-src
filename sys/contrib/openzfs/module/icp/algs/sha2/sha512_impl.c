@@ -161,7 +161,7 @@ const sha512_ops_t sha512_power8_impl = {
 };
 #elif defined(__loongarch__)
 
-#if defined(__loongarch_sx)
+#if HAVE_SIMD(LSX)
 static boolean_t
 sha512_have_lsx(void)
 {
@@ -176,7 +176,7 @@ const sha512_ops_t sha512_loongarch_lsx_impl = {
 };
 #endif
 
-#if defined(__loongarch_asx)
+#if HAVE_SIMD(LASX)
 static boolean_t
 sha512_have_lasx(void)
 {
@@ -223,10 +223,10 @@ static const sha512_ops_t *const sha512_impls[] = {
 	&sha512_ppc_impl,
 	&sha512_power8_impl,
 #endif /* __PPC64__ */
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 	&sha512_loongarch_lsx_impl,
 #endif
-#if defined(__loongarch__) && defined(__loongarch_asx)
+#if defined(__loongarch__) && HAVE_SIMD(LASX)
 	&sha512_loongarch_lasx_impl,
 #endif
 };

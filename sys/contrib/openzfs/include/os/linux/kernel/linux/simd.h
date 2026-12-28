@@ -25,6 +25,9 @@
 #elif defined(__aarch64__)
 #include <linux/simd_aarch64.h>
 
+#elif defined(__loongarch__)
+#include <linux/simd_loongarch.h>
+
 #elif defined(__powerpc__)
 #include <linux/simd_powerpc.h>
 

@@ -1,11 +1,19 @@
-/*-
- * SPDX-License-Identifier: CDDL-1.0
+// SPDX-License-Identifier: CDDL-1.0
+/*
+ * This file and its contents are supplied under the terms of the
+ * Common Development and Distribution License ("CDDL"), version 1.0.
+ * You may only use this file in accordance with the terms of version
+ * 1.0 of the CDDL.
+ *
+ * A full copy of the text of the CDDL should have accompanied this
+ * source.  A copy of the CDDL is also available via the Internet at
+ * https://opensource.org/license/CDDL-1.0.
  */
 
 #include <sys/isa_defs.h>
 #include <sys/types.h>
 
-#if defined(__loongarch__) && defined(__loongarch_sx)
+#if defined(__loongarch__) && HAVE_SIMD(LSX)
 
 #include <lsxintrin.h>
 
@@ -18,7 +26,8 @@ static void
 fletcher_4_loongarch_lsx_init(fletcher_4_ctx_t *ctx)
 {
 
-	memset(ctx->loongarch_lsx, 0, 4 * sizeof (zfs_fletcher_loongarch_lsx_t));
+	memset(ctx->loongarch_lsx, 0,
+	    4 * sizeof (zfs_fletcher_loongarch_lsx_t));
 }
 
 static void
@@ -111,4 +120,4 @@ const fletcher_4_ops_t fletcher_4_loongarch_lsx_ops = {
 	.name = "lsx"
 };
 
-#endif /* defined(__loongarch__) && defined(__loongarch_sx) */
+#endif /* defined(__loongarch__) && HAVE_SIMD(LSX) */

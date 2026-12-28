@@ -141,30 +141,42 @@ test_fletcher4_impls(const MunitParameter params[], void *data)
 	static const char *const impls[] = {
 		"scalar", "superscalar", "superscalar4",
 		"sse2", "ssse3", "avx2", "avx512f", "avx512bw",
-		"aarch64_neon", NULL,
+		"aarch64_neon", "lsx", "lasx", NULL,
 	};
+	static const size_t sizes[] = { 64, 256, 4096, DATA_SIZE };
 
 	/* The generic implementations are always available. */
 	unit_eq(fletcher_4_impl_set("scalar"), 0);
 	unit_eq(fletcher_4_impl_set("superscalar"), 0);
 	unit_eq(fletcher_4_impl_set("superscalar4"), 0);
 
-	zio_cksum_t ref = { { 0 } };
+	zio_cksum_t ref_native[sizeof (sizes) / sizeof (sizes[0])];
+	zio_cksum_t ref_byteswap[sizeof (sizes) / sizeof (sizes[0])];
 	boolean_t have_ref = B_FALSE;
 
 	for (int i = 0; impls[i] != NULL; i++) {
 		if (fletcher_4_impl_set(impls[i]) != 0)
 			continue;	/* not supported on this host */
 
-		zio_cksum_t zc;
-		fletcher_4_native(databuf, DATA_SIZE, NULL, &zc);
+		for (size_t s = 0; s < sizeof (sizes) / sizeof (sizes[0]);
+		    s++) {
+			zio_cksum_t zc;
 
-		if (!have_ref) {
-			ref = zc;
-			have_ref = B_TRUE;
-		} else {
-			unit_true(ZIO_CHECKSUM_EQUAL(ref, zc));
+			fletcher_4_native(databuf, sizes[s], NULL, &zc);
+			if (!have_ref)
+				ref_native[s] = zc;
+			else
+				unit_true(ZIO_CHECKSUM_EQUAL(ref_native[s],
+				    zc));
+
+			fletcher_4_byteswap(databuf, sizes[s], NULL, &zc);
+			if (!have_ref)
+				ref_byteswap[s] = zc;
+			else
+				unit_true(ZIO_CHECKSUM_EQUAL(ref_byteswap[s],
+				    zc));
 		}
+		have_ref = B_TRUE;
 	}
 
 	(void) fletcher_4_impl_set("fastest");

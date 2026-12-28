@@ -236,3 +236,25 @@ if TARGET_CPU_POWERPC
 module/zfs/libzpool_la-vdev_raidz_math_powerpc_altivec.$(OBJEXT) : CFLAGS += -maltivec
 module/zfs/libzpool_la-vdev_raidz_math_powerpc_altivec.l$(OBJEXT): CFLAGS += -maltivec
 endif
+
+if TARGET_SIMD_LSX
+nodist_libzpool_la_SOURCES += \
+	module/zcommon/zfs_fletcher_loongarch_lsx.c \
+	module/zfs/vdev_raidz_math_loongarch_lsx.c
+
+module/zcommon/libzpool_la-zfs_fletcher_loongarch_lsx.$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual -Wno-pointer-arith
+module/zcommon/libzpool_la-zfs_fletcher_loongarch_lsx.l$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual -Wno-pointer-arith
+module/zfs/libzpool_la-vdev_raidz_math_loongarch_lsx.$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual
+module/zfs/libzpool_la-vdev_raidz_math_loongarch_lsx.l$(OBJEXT): CFLAGS += -mlsx -Wno-cast-qual
+endif
+
+if TARGET_SIMD_LASX
+nodist_libzpool_la_SOURCES += \
+	module/zcommon/zfs_fletcher_loongarch_lasx.c \
+	module/zfs/vdev_raidz_math_loongarch_lasx.c
+
+module/zcommon/libzpool_la-zfs_fletcher_loongarch_lasx.$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual -Wno-pointer-arith
+module/zcommon/libzpool_la-zfs_fletcher_loongarch_lasx.l$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual -Wno-pointer-arith
+module/zfs/libzpool_la-vdev_raidz_math_loongarch_lasx.$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual
+module/zfs/libzpool_la-vdev_raidz_math_loongarch_lasx.l$(OBJEXT): CFLAGS += -mlasx -Wno-cast-qual
+endif

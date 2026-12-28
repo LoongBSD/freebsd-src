@@ -16,6 +16,8 @@ dnl #
 AC_DEFUN([ZFS_AC_SIMD_CHECK], [
 	AC_DEFUN([ZFS_AC_TOOLCHAIN_SIMD_]m4_quote($1), [
 		AC_MSG_CHECKING([whether host toolchain supports $1])
+		saved_CFLAGS="$CFLAGS"
+		CFLAGS="$CFLAGS $3"
 		AC_LINK_IFELSE([AC_LANG_SOURCE([[
 			int main () {
 				__asm__ __volatile__($2);
@@ -28,13 +30,14 @@ AC_DEFUN([ZFS_AC_SIMD_CHECK], [
 		], [
 			AC_MSG_RESULT([no])
 		])
+		CFLAGS="$saved_CFLAGS"
 	])
 
 	AC_DEFUN([ZFS_AC_KERNEL_SRC_SIMD_]m4_quote($1), [
 		ZFS_LINUX_TEST_SRC(
 		    [simd_]m4_quote(m4_translit([$1], [A-Z], [a-z])), [], [
 			__asm__ __volatile__($2);
-		])
+		], [$3])
 	])
 	AC_DEFUN([ZFS_AC_KERNEL_SIMD_]m4_quote($1), [
 		AC_MSG_CHECKING([whether kernel toolchain supports $1])
@@ -60,12 +63,50 @@ AC_DEFUN([ZFS_AC_SIMD_CHECK], [
 dnl # Invoke the macros created by ZFS_AC_TOOLCHAIN_SIMD_CHECK.
 AC_DEFUN([ZFS_AC_TOOLCHAIN_SIMD], [
 	m4_stack_foreach([_zfs_ac_toolchain_simd_checks], [m4_indir])
+	AM_CONDITIONAL([TARGET_SIMD_LSX],
+	    [test "x$have_toolchain_lsx" = "xyes"])
+	AM_CONDITIONAL([TARGET_SIMD_LASX],
+	    [test "x$have_toolchain_lsx" = "xyes" -a \
+	    "x$have_toolchain_lasx" = "xyes"])
 ])
 AC_DEFUN([ZFS_AC_KERNEL_SRC_SIMD], [
 	m4_stack_foreach([_zfs_ac_kernel_src_simd_checks], [m4_indir])
 ])
 AC_DEFUN([ZFS_AC_KERNEL_SIMD], [
 	m4_stack_foreach([_zfs_ac_kernel_simd_checks], [m4_indir])
+])
+
+dnl #
+dnl # Host-only SIMD check used for architectures whose kernel does not
+dnl # support using the vector unit.
+dnl #
+AC_DEFUN([ZFS_AC_LOONGARCH_SIMD_CHECK], [
+	AC_DEFUN([ZFS_AC_LOONGARCH_TOOLCHAIN_SIMD_]m4_quote($1), [
+		AC_MSG_CHECKING([whether host toolchain supports $1])
+		saved_CFLAGS="$CFLAGS"
+		CFLAGS="$CFLAGS $3"
+		AC_LINK_IFELSE([AC_LANG_SOURCE([[
+			int main () {
+				__asm__ __volatile__($2);
+				return (0);
+			}
+		]])], [
+			AC_DEFINE([HAVE_TOOLCHAIN_$1], 1,
+			    [Define if host toolchain supports $1])
+			if test "x$1" = "xLSX"; then
+				have_toolchain_lsx=yes
+			else
+				have_toolchain_lasx=yes
+			fi
+			AC_MSG_RESULT([yes])
+		], [
+			AC_MSG_RESULT([no])
+		])
+		CFLAGS="$saved_CFLAGS"
+	])
+
+	m4_pushdef([_zfs_ac_toolchain_simd_checks],
+	    [ZFS_AC_LOONGARCH_TOOLCHAIN_SIMD_]m4_quote($1))
 ])
 
 dnl # Instruction sets to test
@@ -86,3 +127,5 @@ ZFS_AC_SIMD_CHECK([SHA512EXT],  ["vsha512msg2 %ymm5, %ymm6"])
 ZFS_AC_SIMD_CHECK([XSAVE],      ["xsave 0"])
 ZFS_AC_SIMD_CHECK([XSAVEOPT],   ["xsaveopt 0"])
 ZFS_AC_SIMD_CHECK([XSAVES],     ["xsaves 0"])
+ZFS_AC_LOONGARCH_SIMD_CHECK([LSX], ["nop"], [-mlsx])
+ZFS_AC_LOONGARCH_SIMD_CHECK([LASX], ["nop"], [-mlasx])
