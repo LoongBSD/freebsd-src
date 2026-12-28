@@ -177,8 +177,8 @@ options 	KDB			# Enable kernel debugger support.
 options 	KDB_TRACE		# Print a stack trace for a panic.
 options 	DDB			# Support DDB.
 options 	KTR			# ktrace(1) support
-#options 	INVARIANTS		# Enable calls of extra sanity checking
-#options 	INVARIANT_SUPPORT	# Extra sanity checks of internal structures
+options 	INVARIANTS		# Enable calls of extra sanity checking
+options 	INVARIANT_SUPPORT	# Extra sanity checks of internal structures
 #options 	BOOTVERBOSE=1		# Verbose device probe messages
 
 # Kernel dump features.
