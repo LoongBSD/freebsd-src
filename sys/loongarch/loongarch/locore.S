@@ -57,7 +57,7 @@
 
 	/* setup PGD */
 	la.pcrel	$t0, pagetable_l0
-	beqz		$t4, $2f
+	beqz		$t4, 2f
 	la.pcrel	$t1, pagetable_l1
 	li.d		$t2, KERNBASE
 	srli.d		$t2, $t2, L0_SHIFT
@@ -68,7 +68,7 @@
 2:
 	csrwr		$t0, LA_CSR_PGDH		/* high half */
 
-	beqz		$t4, $3f
+	beqz		$t4, 3f
 	la.pcrel	$t0, pagetable_id_l0
 	la.pcrel	$t1, pagetable_id_l1
 	csrrd		$t2, LA_CSR_SAVE0
@@ -617,7 +617,7 @@ svirtdone:
 1:
 	/* Wait the kernel to be ready */
 	ld.w	$t1, $t0, 0
-	beqz	$t1, $1b
+	beqz	$t1, 1b
 	dbar	0x14		/* acquire the BSP's boot data */
 
 	/* Setup stack pointer */

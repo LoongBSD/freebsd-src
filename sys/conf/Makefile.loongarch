@@ -35,6 +35,12 @@ INCLUDES+= -I$S/contrib/libfdt -I$S/contrib/device-tree/include
 KERNEL_LMA?=	0x80200000
 LDFLAGS+= --defsym='kernel_lma=${KERNEL_LMA}'
 
+# locore maps KERNBASE with 2MB huge pages and therefore truncates the
+# physical load address to a 2MB boundary.  GNU ld otherwise shifts the
+# first PT_LOAD down by its 64KB max page size to include the ELF headers,
+# which leaves the entry point at a non-2MB-aligned physical address.
+LDFLAGS+= -z max-page-size=2097152
+
 .if !empty(DDB_ENABLED) || !empty(DTRACE_ENABLED) || !empty(HWPMC_ENABLED)
 CFLAGS += -fno-omit-frame-pointer -fno-optimize-sibling-calls
 .endif
