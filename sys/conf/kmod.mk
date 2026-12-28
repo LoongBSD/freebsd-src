@@ -185,11 +185,14 @@ LDFLAGS+=	--no-relax
 .if ${MACHINE_CPUARCH} == "loongarch"
 # LoongArch normally accesses external/global data through the GOT
 # (pcalau12i + ld.d with R_LARCH_GOT_PC relocations).  The kernel module
-# linker has no GOT at runtime, so use -fdirect-access-external-data to
-# emit direct PC-relative accesses (R_LARCH_PCALA_*) instead.  These are
+# linker has no GOT at runtime, so clang uses -fdirect-access-external-data
+# to emit direct PC-relative accesses (R_LARCH_PCALA_*) instead.  These are
 # resolved directly by the kernel module linker and work for both
 # address-taking (_VNET_PTR) and value loads, without any GOT slots.
-CFLAGS+=	-fdirect-access-external-data
+# GCC does not support -fdirect-access-external-data, and its equivalent
+# -mdirect-extern-access is incompatible with -fPIC, so GCC modules use
+# GOT-based PIC relocations instead.
+CFLAGS.clang+=	-fdirect-access-external-data
 # Keep -r link-time relaxation from folding the (now direct) PC-relative
 # references of locally-defined symbols into self-contained sequences that
 # carry no relocation; the kernel module linker must be able to patch them.
