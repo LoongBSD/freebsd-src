@@ -271,6 +271,17 @@ pmap_mapdev_attr(vm_paddr_t pa, vm_size_t size, vm_memattr_t ma)
 		return (rva);
 	}
 #endif
+#ifdef __loongarch__
+	/*
+	 * DMW0 is a 1:1 uncached window over the low 48-bit physical address
+	 * space, so DEVICE and UNCACHEABLE mappings need no KVA or page table.
+	 * This also keeps pmap_mapdev() usable while a spin lock is held, as
+	 * ACPI fixed hardware register access does.
+	 */
+	if ((ma == VM_MEMATTR_DEVICE || ma == VM_MEMATTR_UNCACHEABLE) &&
+	    pa <= 0x0000ffffffffffffUL)
+		return ((void *)(DMW0_BASE_ADDRESS | pa));
+#endif
 
 	offset = pa & PAGE_MASK;
 	pa = trunc_page(pa);
@@ -309,6 +320,11 @@ pmap_unmapdev(void *va, vm_size_t size)
 {
 	vm_offset_t offset;
 
+#ifdef __loongarch__
+	/* DMW0 mappings are part of the fixed hardware window. */
+	if (VA_IN_DMW0((vm_offset_t)va))
+		return;
+#endif
 #ifdef __HAVE_STATIC_DEVMAP
 	/* Nothing to do if we find the mapping in the static table. */
 	if (devmap_vtop(va, size) != DEVMAP_PADDR_NOTFOUND)
